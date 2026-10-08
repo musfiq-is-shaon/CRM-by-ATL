@@ -6,7 +6,9 @@ import 'package:geolocator/geolocator.dart';
 import '../../../../core/services/app_haptics.dart';
 import '../../../../core/theme/app_theme_colors.dart';
 import '../../../../core/theme/design_tokens.dart';
+import '../../../../core/theme/module_atmosphere.dart';
 import '../../../widgets/crm_card.dart';
+import '../../../widgets/status_badge.dart';
 import '../../../widgets/loading_widget.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/attendance_provider.dart';
@@ -17,19 +19,8 @@ import '../../../../core/errors/exceptions.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../../data/models/attendance_model.dart';
 import '../../../providers/attendance_reconciliation_provider.dart';
-import 'attendance_location_row.dart';
 import 'live_location_osm_map_page.dart';
-
-/// Prefer a human-readable server value; otherwise session [localFallback]; else [server] (may be coords).
-String _displaySource(String? server, String? localFallback) {
-  final s = server?.trim() ?? '';
-  final l = localFallback?.trim() ?? '';
-  if (s.isNotEmpty && !LocationService.looksLikeCoordinatesString(s)) {
-    return s;
-  }
-  if (l.isNotEmpty) return l;
-  return s;
-}
+import '../../../../core/theme/app_page_transitions.dart';
 
 String _formatWorkingHours(double hours) {
   final totalMin = (hours * 60).round();
@@ -227,7 +218,7 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
     final p = _livePosition;
     if (p == null) return;
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      AppPageRoute<void>(
         builder: (ctx) => LiveLocationOsmMapPage(
           initialLatitude: p.latitude,
           initialLongitude: p.longitude,
@@ -284,47 +275,33 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
     required WidgetRef ref,
     required Color textPrimary,
     required Color textSecondary,
-    required Color borderColor,
     required ColorScheme cs,
   }) {
     const caption = 'Live location';
     String? primary;
-    String? secondary;
     Widget? leading;
 
     final err = _liveLocationErrorKey;
     if (err == 'services_off') {
       leading = Icon(Icons.location_off_outlined, size: 18, color: textSecondary);
       primary = 'Location services off';
-      secondary = 'Turn on device location to see live updates here.';
     } else if (err == 'permission_denied') {
       leading = Icon(Icons.location_disabled_outlined, size: 18, color: textSecondary);
       primary = 'Location permission needed';
-      secondary = 'Allow location access for this app to see your current position.';
     } else if (err == 'no_fix') {
       leading = Icon(Icons.gps_not_fixed, size: 18, color: textSecondary);
       primary = 'No GPS fix yet';
-      secondary = 'Try moving outdoors or wait a few seconds.';
     } else if (err == 'error') {
       leading = Icon(Icons.error_outline, size: 18, color: textSecondary);
       primary = 'Could not update location';
-      secondary = null;
     } else if (_livePosition != null) {
       final p = _livePosition!;
       leading = Icon(Icons.my_location, size: 18, color: cs.primary);
-      final shortCoords =
-          '${p.latitude.toStringAsFixed(5)}, ${p.longitude.toStringAsFixed(5)}';
-      final acc = p.accuracy.isFinite ? p.accuracy.round() : null;
-      final meta = <String?>[
-        if (acc != null) '±$acc m',
-        'Updated ${_formatLiveClock(p.timestamp)}',
-      ].join(' · ');
       if (_liveAddress != null && _liveAddress!.trim().isNotEmpty) {
         primary = _liveAddress!.trim();
-        secondary = '$shortCoords · $meta';
       } else {
-        primary = shortCoords;
-        secondary = meta;
+        primary =
+            '${p.latitude.toStringAsFixed(5)}, ${p.longitude.toStringAsFixed(5)}';
       }
     } else if (_liveWaitingFirstFix) {
       leading = SizedBox(
@@ -336,82 +313,51 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
         ),
       );
       primary = 'Locating…';
-      secondary = 'Getting your position…';
     }
 
     final hasMapTarget = _livePosition != null;
+
+    final line = primary == null ? caption : '$caption · $primary';
 
     return MediaQuery.withClampedTextScaling(
       minScaleFactor: 0.85,
       maxScaleFactor: 1.2,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 58),
+        constraints: const BoxConstraints(minHeight: 40),
         child: Container(
-          padding: const EdgeInsets.fromLTRB(8, 6, 2, 6),
+          padding: const EdgeInsets.fromLTRB(8, 2, 2, 2),
           decoration: BoxDecoration(
-            color: cs.surfaceContainerHighest.withValues(alpha: 0.55),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: borderColor.withValues(alpha: 0.65)),
+            color: DashboardCardTone.iconWell(
+              Theme.of(context).brightness == Brightness.dark,
+            ),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: leading ??
-                    Icon(
-                      Icons.my_location_outlined,
-                      size: 18,
-                      color: textSecondary,
-                    ),
-              ),
+              leading ??
+                  Icon(
+                    Icons.my_location_outlined,
+                    size: 18,
+                    color: textSecondary,
+                  ),
               const SizedBox(width: 6),
               Expanded(
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
                     onTap: hasMapTarget ? () => _openLiveMap(context) : null,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(2, 0, 4, 0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            caption,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              height: 1.15,
-                              color: textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            primary ?? ' ',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              height: 1.2,
-                              color: textPrimary,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 1),
-                          Text(
-                            secondary ?? ' ',
-                            style: TextStyle(
-                              fontSize: 11,
-                              height: 1.25,
-                              color: textSecondary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        line,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
                       ),
                     ),
                   ),
@@ -493,35 +439,36 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
     String label,
     DateTime? time,
   ) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: borderColor.withValues(alpha: 0.75)),
+        color: DashboardCardTone.iconWell(dark),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            label,
+            label.toUpperCase(),
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w600,
-              letterSpacing: 0.2,
-              color: textSecondary,
+              letterSpacing: 0.6,
+              color: DashboardCardTone.subtitle(dark),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             time != null ? _formatTime(time) : '—',
             style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.3,
               height: 1.1,
               color: time != null
-                  ? textPrimary
-                  : textSecondary.withValues(alpha: 0.55),
+                  ? DashboardCardTone.title(dark)
+                  : DashboardCardTone.subtitle(dark).withValues(alpha: 0.55),
             ),
           ),
         ],
@@ -530,23 +477,20 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
   }
 
   Color _statusColor(BuildContext context, TodayAttendance? todayAttendance) {
-    final cs = Theme.of(context).colorScheme;
-
-    if (todayAttendance == null) return cs.outline;
-
-    if (todayAttendance.isLate) return cs.secondary;
-
-    switch (todayAttendance.safeStatus) {
-      case 'completed':
-      case 'checked_out':
-        return cs.tertiary;
-      case 'checked_in':
-        return cs.primary;
-      case 'no_shift':
-        return cs.secondary;
-      default:
-        return cs.outline;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    if (todayAttendance == null) {
+      return StatusInk.foreground(dark, StatusTone.muted);
     }
+    if (todayAttendance.isLate) {
+      return StatusInk.foreground(dark, StatusTone.bad);
+    }
+    return switch (todayAttendance.safeStatus) {
+      'completed' || 'checked_out' =>
+        StatusInk.foreground(dark, StatusTone.good),
+      'checked_in' => StatusInk.foreground(dark, StatusTone.active),
+      'no_shift' => StatusInk.foreground(dark, StatusTone.warn),
+      _ => StatusInk.foreground(dark, StatusTone.muted),
+    };
   }
 
   IconData _statusIcon(
@@ -583,30 +527,13 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
     );
     final onLeaveWithoutCheckIn =
         approvedLeaveToday != null && todayAttendance?.checkInTime == null;
-    final locIn = _displaySource(
-      todayAttendance?.locationIn,
-      state.localCheckInLocation,
-    );
-    final locOut = _displaySource(
-      todayAttendance?.locationOut,
-      state.localCheckOutLocation,
-    );
-    // Only show location rows when that event actually happened (or optimistic local right after hold).
-    final hasCheckInEvent =
-        todayAttendance?.checkInTime != null ||
-        (state.localCheckInLocation?.trim().isNotEmpty ?? false);
-    final hasCheckOutEvent =
-        todayAttendance?.checkOutTime != null ||
-        (state.localCheckOutLocation?.trim().isNotEmpty ?? false);
-    final showLocIn = locIn.isNotEmpty && hasCheckInEvent;
-    final showLocOut = locOut.isNotEmpty && hasCheckOutEvent;
-    final hasLocationLines = showLocIn || showLocOut;
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final borderColor = AppThemeColors.borderColor(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = DashboardCardTone.title(dark);
+    final textSecondary = DashboardCardTone.subtitle(dark);
+    final borderColor = ModuleCardFace.edge(ModuleKind.dashboard, dark);
     final cs = Theme.of(context).colorScheme;
     final statusColor = onLeaveWithoutCheckIn
-        ? cs.tertiary
+        ? StatusInk.foreground(dark, StatusTone.good)
         : _statusColor(context, todayAttendance);
     final statusHint = _statusHint(todayAttendance, approvedLeaveToday);
 
@@ -631,7 +558,7 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
     }
 
     return CRMCard(
-      padding: const EdgeInsets.all(AppSpacing.sm),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -640,19 +567,17 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding: const EdgeInsets.all(10),
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: statusColor.withValues(alpha: 0.32),
-                    width: 1,
-                  ),
+                  color: statusColor.withValues(alpha: 0.16),
+                  shape: BoxShape.circle,
                 ),
                 child: Icon(
                   _statusIcon(todayAttendance, approvedLeaveToday),
                   color: statusColor,
-                  size: 24,
+                  size: 18,
                 ),
               ),
               const SizedBox(width: 10),
@@ -664,7 +589,7 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
                       _statusText(todayAttendance, approvedLeaveToday),
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         height: 1.2,
                         color: textPrimary,
                       ),
@@ -712,7 +637,9 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
               if (todayAttendance?.isLate == true)
                 Builder(
                   builder: (context) {
-                    final w = Theme.of(context).colorScheme.secondary;
+                    final dark =
+                        Theme.of(context).brightness == Brightness.dark;
+                    final w = StatusInk.foreground(dark, StatusTone.bad);
                     return Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
@@ -775,29 +702,8 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
             ref: ref,
             textPrimary: textPrimary,
             textSecondary: textSecondary,
-            borderColor: borderColor,
             cs: cs,
           ),
-          if (hasLocationLines) ...[
-            const SizedBox(height: 8),
-            if (showLocIn)
-              AttendanceLocationRow(
-                icon: Icons.login_rounded,
-                caption: 'Check-in location',
-                value: locIn,
-                textPrimary: textPrimary,
-                textSecondary: textSecondary,
-              ),
-            if (showLocIn && showLocOut) const SizedBox(height: 6),
-            if (showLocOut)
-              AttendanceLocationRow(
-                icon: Icons.logout_rounded,
-                caption: 'Check-out location',
-                value: locOut,
-                textPrimary: textPrimary,
-                textSecondary: textSecondary,
-              ),
-          ],
           if (todayAttendance?.resolvedWorkingHoursHours != null) ...[
             const SizedBox(height: 8),
             Text(
@@ -814,20 +720,21 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
               todayAttendance.safeStatus == 'no_shift') ...[
             Builder(
               builder: (context) {
-                final s = Theme.of(context).colorScheme.secondary;
+                final dark = Theme.of(context).brightness == Brightness.dark;
+                final warn = StatusInk.foreground(dark, StatusTone.warn);
                 return Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   margin: const EdgeInsets.only(bottom: 6),
                   decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.secondaryContainer,
+                    color: DashboardCardTone.iconWell(dark),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: s.withValues(alpha: 0.55)),
+                    border: Border.all(color: warn.withValues(alpha: 0.45)),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.info_outline, color: s, size: 20),
+                      Icon(Icons.info_outline, color: warn, size: 20),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -861,12 +768,13 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
                   Icon(Icons.check_circle, color: statusColor, size: 20),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: const Text(
+                    child: Text(
                       "Today's attendance completed",
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         height: 1.25,
+                        color: textPrimary,
                       ),
                     ),
                   ),
@@ -879,16 +787,27 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(
-                color: cs.tertiaryContainer.withValues(alpha: 0.65),
+                color: StatusInk.background(
+                  Theme.of(context).brightness == Brightness.dark,
+                  StatusTone.good,
+                ),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: cs.tertiary.withValues(alpha: 0.45)),
+                border: Border.all(
+                  color: StatusInk.foreground(
+                    Theme.of(context).brightness == Brightness.dark,
+                    StatusTone.good,
+                  ).withValues(alpha: 0.45),
+                ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(
                     Icons.event_available_outlined,
-                    color: cs.tertiary,
+                    color: StatusInk.foreground(
+                      Theme.of(context).brightness == Brightness.dark,
+                      StatusTone.good,
+                    ),
                     size: 20,
                   ),
                   const SizedBox(width: 10),
@@ -1089,7 +1008,7 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
                 'Late reconciliation',
                 style: TextStyle(
                   color: textPrimary,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   fontSize: 20,
                 ),
               ),
@@ -1118,6 +1037,11 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
                     ),
                     const SizedBox(height: 16),
                     TextField(
+                      scrollPadding: EdgeInsets.only(
+                        bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                      ),
+                      onTapOutside: (_) =>
+                          FocusManager.instance.primaryFocus?.unfocus(),
                       controller: reasonCtrl,
                       minLines: 3,
                       maxLines: 6,
@@ -1240,14 +1164,6 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
       reasonCtrl.dispose();
     });
   }
-}
-
-String _formatLiveClock(DateTime time) {
-  final l = time.toLocal();
-  final h = l.hour.toString().padLeft(2, '0');
-  final m = l.minute.toString().padLeft(2, '0');
-  // Omit seconds — updating every GPS tick made the meta line jitter.
-  return '$h:$m';
 }
 
 String _formatTime(DateTime time) {
@@ -1443,7 +1359,7 @@ class _HoldToAttendanceActionState extends State<HoldToAttendanceAction>
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     height: 1.2,
                     color: textPrimary,
                   ),

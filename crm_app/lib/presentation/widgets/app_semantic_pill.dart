@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'status_badge.dart';
+
 enum AppSemanticTone { info, success, warning, danger }
 
 /// Small semantic pill for statuses/tags with theme-safe contrast.
@@ -17,29 +19,32 @@ class AppSemanticPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final ({Color bg, Color fg}) colors = switch (tone) {
-      AppSemanticTone.info => (bg: cs.secondaryContainer, fg: cs.onSecondaryContainer),
-      AppSemanticTone.success => (bg: cs.tertiaryContainer, fg: cs.onTertiaryContainer),
-      AppSemanticTone.warning => (bg: cs.errorContainer, fg: cs.onErrorContainer),
-      AppSemanticTone.danger => (bg: cs.error, fg: cs.onError),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final status = switch (tone) {
+      AppSemanticTone.info => StatusTone.active,
+      AppSemanticTone.success => StatusTone.good,
+      AppSemanticTone.warning => StatusTone.warn,
+      AppSemanticTone.danger => StatusTone.bad,
     };
+    final fg = StatusInk.foreground(dark, status);
+    final bg = StatusInk.background(dark, status);
 
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? 8 : 10,
-        vertical: compact ? 3 : 4,
+        horizontal: compact ? 10 : 12,
+        vertical: compact ? 5 : 6,
       ),
       decoration: BoxDecoration(
-        color: colors.bg,
+        color: bg,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         label,
         style: TextStyle(
           fontSize: compact ? 11 : 12,
-          fontWeight: FontWeight.w700,
-          color: colors.fg,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.2,
+          color: fg,
         ),
       ),
     );

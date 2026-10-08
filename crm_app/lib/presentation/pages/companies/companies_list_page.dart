@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme_colors.dart';
+import '../../../core/theme/app_page_transitions.dart';
 import '../../providers/company_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../providers/currency_provider.dart';
-import '../../widgets/crm_card.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/app_search_filter_bar.dart';
 import '../../widgets/list_page_state.dart';
 import '../../widgets/create_company_dialog.dart';
+import '../../widgets/ops/ops.dart';
 import 'company_detail_page.dart';
 
 class CompaniesListPage extends ConsumerStatefulWidget {
@@ -55,7 +56,7 @@ class _CompaniesListPageState extends ConsumerState<CompaniesListPage> {
 
   Future<void> _openPage(Widget page) async {
     _dismissKeyboard();
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    await Navigator.push(context, AppPageRoute(builder: (_) => page));
     if (mounted) _dismissKeyboard();
   }
 
@@ -63,34 +64,29 @@ class _CompaniesListPageState extends ConsumerState<CompaniesListPage> {
   Widget build(BuildContext context) {
     final companiesState = ref.watch(companiesProvider);
 
-    final bgColor = AppThemeColors.backgroundColor(context);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final textTertiary = AppThemeColors.textTertiaryColor(context);
     final primaryColor = Theme.of(context).colorScheme.primary;
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Companies',
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.companies,
+      title: 'Companies',
+      subtitle: 'Accounts & KAMs',
+      heroTrailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          OpsModuleScaffold.heroIconButton(
+            context: context,
+            icon: Icons.add,
+            tooltip: 'Add company',
             onPressed: () {
               _dismissKeyboard();
               _showCreateCompanyDialog(context);
             },
           ),
-        ],
-      ),
-      body: Column(
-        children: [
           AppSearchFilterBar(
             controller: _searchController,
             focusNode: _searchFocusNode,
             hintText: 'Search companies...',
-            padding: AppThemeColors.listHeaderPadding,
+            padding: EdgeInsets.zero,
             onChanged: (value) {
               ref.read(companiesProvider.notifier).setSearchQuery(value);
             },
@@ -104,8 +100,9 @@ class _CompaniesListPageState extends ConsumerState<CompaniesListPage> {
               _showFilterDialog(context);
             },
           ),
-          Expanded(
-            child: AsyncScreenView(
+        ],
+      ),
+      body: AsyncScreenView(
               isLoading: companiesState.isLoading,
               isRefreshing: companiesState.isRefreshing,
               hasCachedData: companiesState.companies.isNotEmpty,
@@ -128,87 +125,35 @@ class _CompaniesListPageState extends ConsumerState<CompaniesListPage> {
                     itemCount: companiesState.filteredCompanies.length,
                     itemBuilder: (context, index) {
                       final company = companiesState.filteredCompanies[index];
-                      return Padding(
-                        padding: AppThemeColors.cardListItemMargin,
-                        child: CRMCard(
-                            onTap: () {
-                              _openPage(
-                                CompanyDetailPage(companyId: company.id),
-                              );
-                            },
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 50,
-                                  height: 50,
-                                  decoration: BoxDecoration(
-                                    color: primaryColor.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      company.name.isNotEmpty
-                                          ? company.name[0].toUpperCase()
-                                          : '?',
-                                      style: TextStyle(
-                                        color: primaryColor,
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        company.name,
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                          color: textPrimary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        [company.location, company.country]
-                                            .where(
-                                              (e) => e != null && e.isNotEmpty,
-                                            )
-                                            .join(', '),
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: textSecondary,
-                                        ),
-                                      ),
-                                      if (company.kamUser != null) ...[
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'KAM: ${company.kamUser!.name}',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: primaryColor,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                                Icon(Icons.chevron_right, color: textTertiary),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                      final location = [company.location, company.country]
+                          .where((e) => e != null && e.isNotEmpty)
+                          .join(', ');
+                      final subtitleParts = <String>[
+                        if (location.isNotEmpty) location,
+                        if (company.kamUser != null)
+                          'KAM: ${company.kamUser!.name}',
+                      ];
+                      return OpsListCard(
+                        staggerIndex: index,
+                        title: company.name,
+                        subtitle: subtitleParts.isEmpty
+                            ? null
+                            : subtitleParts.join(' · '),
+                        leading: OpsListCard.iconChip(
+                          context,
+                          icon: Icons.business_outlined,
+                          color: primaryColor,
+                        ),
+                        onTap: () {
+                          _openPage(
+                            CompanyDetailPage(companyId: company.id),
+                          );
+                        },
+                      );
+                    },
                   ),
                 ),
               ),
-            ),
-        ],
       ),
     );
   }
@@ -223,13 +168,8 @@ class _CompaniesListPageState extends ConsumerState<CompaniesListPage> {
     String? selectedCountry = companiesState.countryFilter;
     String? selectedKamUserId = companiesState.kamUserIdFilter;
 
-    showModalBottomSheet(
+    showOpsBottomSheet(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: AppThemeColors.surfaceColor(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (context) => StatefulBuilder(
         builder: (context, setModalState) => Padding(
           padding: AppThemeColors.pagePaddingAll,

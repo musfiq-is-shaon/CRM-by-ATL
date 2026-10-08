@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/ops/ops.dart';
 
 /// `PATCH /api/users/me` — name & phone (Postman: Update me).
 class EditProfilePage extends ConsumerStatefulWidget {
@@ -77,53 +77,64 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     if (auth.user == null &&
         (auth.status == AuthStatus.loading ||
             auth.status == AuthStatus.initial)) {
-      return Scaffold(
-        backgroundColor: AppThemeColors.backgroundColor(context),
-        appBar: AppThemeColors.appBarTitle(context, 'Edit profile'),
+      return OpsModuleScaffold(
+      atmosphere: ModuleKind.settings,
+        title: 'Edit profile',
         body: const ProfileSkeleton(),
       );
     }
 
-    return Scaffold(
-      backgroundColor: AppThemeColors.backgroundColor(context),
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Edit profile',
-        actions: [
-          if (_saving)
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.md),
-              child: Center(
-                child: ButtonLoadingState(
-                  label: 'Saving…',
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-              ),
-            )
-          else
-            TextButton(onPressed: _save, child: const Text('Save')),
-        ],
-      ),
+    return OpsFormScaffold(
+      atmosphere: ModuleKind.settings,
+      title: 'Edit profile',
+      subtitle: 'Name & phone',
+      submitLabel: 'Save profile',
+      submitLoading: _saving,
+      onSubmit: _save,
       body: ListView(
-        padding: AppThemeColors.pagePaddingAll,
+        shrinkWrap: OpsFormSheetScope.isSheet(context),
+        primary: OpsFormSheetScope.isSheet(context) ? false : null,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pagePadding,
+          AppSpacing.md,
+          AppSpacing.pagePadding,
+          AppSpacing.xxl,
+        ),
         children: [
-          TextField(
-            controller: _name,
-            decoration: const InputDecoration(
-              labelText: 'Name',
-              border: OutlineInputBorder(),
-            ),
-            textCapitalization: TextCapitalization.words,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _phone,
-            decoration: const InputDecoration(
-              labelText: 'Phone',
-              border: OutlineInputBorder(),
-              hintText: 'Optional',
-            ),
-            keyboardType: TextInputType.phone,
+          OpsFormSection(
+            title: 'About you',
+            children: [
+              TextField(
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                ),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                controller: _name,
+                decoration: const InputDecoration(labelText: 'Name'),
+                textCapitalization: TextCapitalization.words,
+              ),
+              const SizedBox(height: AppSpacing.formFieldGap),
+              TextField(
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                ),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                controller: _phone,
+                decoration: const InputDecoration(
+                  labelText: 'Phone',
+                  hintText: 'Optional',
+                ),
+                keyboardType: TextInputType.phone,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Email and role are managed by an admin.',
+                style: AppTypography.caption(context),
+              ),
+            ],
           ),
         ],
       ),

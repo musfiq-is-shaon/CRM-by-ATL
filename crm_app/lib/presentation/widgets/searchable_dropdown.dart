@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/company_model.dart';
 
 /// Shared searchable dropdown — **single implementation for the whole app**.
@@ -70,11 +71,9 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>>
   final GlobalKey _anchorKey = GlobalKey();
   /// Closed field — selected label only (read-only).
   final TextEditingController _displayController = TextEditingController();
-  /// Overlay search — separate so typing does not update the closed field.
-  final TextEditingController _searchController = TextEditingController();
   final LayerLink _layerLink = LayerLink();
   final FocusNode _focusNode = FocusNode();
-  final FocusNode _searchFocusNode = FocusNode();
+  String _savedDisplay = '';
   final ScrollController _scrollController = ScrollController();
   OverlayEntry? _overlayEntry;
   List<T> _filteredItems = [];
@@ -88,7 +87,7 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>>
     WidgetsBinding.instance.addObserver(this);
     _filteredItems = widget.items;
     _syncDisplayFromValue();
-    _searchController.addListener(_onSearchChanged);
+    _focusNode.onKeyEvent = _onFieldKey;
   }
 
   void _syncDisplayFromValue() {
@@ -122,8 +121,8 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>>
       _syncDisplayFromValue();
     }
     if (widget.items != oldWidget.items) {
-      _syncDisplayFromValue();
-      _filterItems(_isOpen ? _searchController.text : '');
+      if (!_isOpen) _syncDisplayFromValue();
+      _filterItems(_isOpen ? _displayController.text : '');
     }
   }
 
@@ -131,18 +130,29 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _detachOverlay();
-    _searchController.removeListener(_onSearchChanged);
+    _displayController.removeListener(_onDisplaySearch);
     _displayController.dispose();
-    _searchController.dispose();
     _focusNode.dispose();
-    _searchFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  void _onSearchChanged() {
-    _filterItems(_searchController.text);
-    if (mounted) setState(() {});
+  void _onDisplaySearch() {
+    if (!_isOpen) return;
+    _filterItems(_displayController.text);
+  }
+
+  KeyEventResult _onFieldKey(FocusNode node, KeyEvent event) {
+    if (!_isOpen) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final handled = key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.escape;
+    if (!handled) return KeyEventResult.ignored;
+    _handleKeyEvent(event);
+    return KeyEventResult.handled;
   }
 
   void _filterItems(String searchText) {
@@ -166,17 +176,11 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>>
     }
   }
 
-  void _toggleDropdown() {
-    if (_isOpen) {
-      _removeOverlay();
-    } else {
-      _showOverlay();
-    }
-  }
-
   void _showOverlay() {
     if (!mounted || _isOpen) return;
-    _searchController.clear();
+    _savedDisplay = _displayController.text;
+    _displayController.addListener(_onDisplaySearch);
+    _displayController.clear();
     _filterItems('');
     setState(() => _isOpen = true);
     widget.onMenuOpened?.call();
@@ -216,7 +220,7 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>>
               bottomSpace < 140 &&
               topSpace > bottomSpace + 80;
 
-          const searchAndChrome = 60.0;
+          const searchAndChrome = 8.0;
           final addNewHeight = widget.onAddNew != null ? 52.0 : 0.0;
           final spaceForList = (showAbove ? topSpace : bottomSpace) -
               searchAndChrome -
@@ -265,7 +269,6 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>>
                         ),
                         child: Column(
                           children: [
-                            _buildSearchField(),
                             Expanded(
                               child: _buildResultsList(maxHeight: listMaxHeight),
                             ),
@@ -292,7 +295,7 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>>
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_isOpen) return;
-        _searchFocusNode.requestFocus();
+        _focusNode.requestFocus();
         _overlayEntry?.markNeedsBuild();
       });
     });
@@ -300,82 +303,16 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>>
 
   /// Removes overlay without [setState] when the widget is tearing down.
   void _detachOverlay() {
-    _searchFocusNode.unfocus();
+    _displayController.removeListener(_onDisplaySearch);
     _focusNode.unfocus();
-    _searchController.clear();
+    if (_isOpen && _displayController.text != _savedDisplay) {
+      _displayController.text = _savedDisplay;
+    }
     _overlayEntry?.remove();
     _overlayEntry = null;
     _isOpen = false;
     _highlightedIndex = -1;
     _searchText = '';
-  }
-
-  Widget _buildSearchField() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
-      child: KeyboardListener(
-        focusNode: FocusNode(),
-        onKeyEvent: _handleKeyEvent,
-        child: TextField(
-          controller: _searchController,
-          focusNode: _searchFocusNode,
-          style: TextStyle(color: widget.textColor),
-          decoration: InputDecoration(
-            hintText: 'Search...',
-            hintStyle: TextStyle(
-              color: widget.hintColor.withValues(alpha: 0.6),
-            ),
-            prefixIcon: widget.isLoading
-                ? SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: widget.hintColor,
-                      ),
-                    ),
-                  )
-                : Icon(Icons.search, color: widget.hintColor),
-            suffixIcon: _searchController.text.isNotEmpty
-                ? IconButton(
-                    icon: Icon(Icons.clear, color: widget.hintColor, size: 20),
-                    onPressed: () {
-                      _searchController.clear();
-                      _filterItems('');
-                      _searchFocusNode.requestFocus();
-                    },
-                  )
-                : null,
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 10,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: widget.hintColor.withValues(alpha: 0.3),
-              ),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: widget.hintColor.withValues(alpha: 0.3),
-              ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: widget.textColor, width: 2),
-            ),
-            filled: true,
-            fillColor: widget.textColor.withValues(alpha: 0.05),
-          ),
-          onChanged: _filterItems,
-        ),
-      ),
-    );
   }
 
   void _handleKeyEvent(KeyEvent event) {
@@ -606,7 +543,7 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>>
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: widget.textColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
                   child: Icon(
                     Icons.add_circle_outline,
@@ -631,7 +568,7 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>>
   }
 
   void _selectItem(T item) {
-    _displayController.text = widget.itemLabelBuilder(item);
+    _savedDisplay = widget.itemLabelBuilder(item);
     widget.onChanged?.call(item);
     _removeOverlay();
   }
@@ -651,23 +588,50 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>>
       child: TextFormField(
           controller: _displayController,
           focusNode: _focusNode,
-          readOnly: true,
-          enableInteractiveSelection: false,
+          readOnly: !_isOpen,
+          showCursor: _isOpen,
+          enableInteractiveSelection: _isOpen,
           style: TextStyle(color: widget.textColor),
           decoration: InputDecoration(
             labelText: widget.labelText,
             labelStyle: TextStyle(color: widget.hintColor),
-            hintText: widget.hintText,
+            hintText: _isOpen && _savedDisplay.isNotEmpty
+                ? _savedDisplay
+                : widget.hintText,
             hintStyle: TextStyle(
               color: widget.hintColor.withValues(alpha: 0.6),
             ),
+            prefixIcon: _isOpen
+                ? Icon(Icons.search, color: widget.hintColor)
+                : null,
             suffixIcon: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (_displayController.text.isNotEmpty && !widget.required)
+                if (widget.isLoading)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 8),
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                if (_isOpen && _displayController.text.isNotEmpty)
                   IconButton(
                     icon: Icon(Icons.clear, color: widget.hintColor, size: 20),
                     onPressed: () {
+                      _displayController.clear();
+                      _filterItems('');
+                      _focusNode.requestFocus();
+                    },
+                  )
+                else if (!_isOpen &&
+                    _displayController.text.isNotEmpty &&
+                    !widget.required)
+                  IconButton(
+                    icon: Icon(Icons.clear, color: widget.hintColor, size: 20),
+                    onPressed: () {
+                      _savedDisplay = '';
                       _displayController.clear();
                       widget.onChanged?.call(null);
                     },
@@ -710,7 +674,205 @@ class _SearchableDropdownState<T> extends State<SearchableDropdown<T>>
             ),
           ),
           validator: widget.validator,
-          onTap: _toggleDropdown,
+          onTap: () {
+            if (!_isOpen) _showOverlay();
+          },
+      ),
+    );
+  }
+}
+
+/// One search field and a list. Use this when a capsule already shows the value,
+/// so opening the picker does not add a second field.
+Future<void> showSearchPicker<T>({
+  required BuildContext context,
+  required String title,
+  required List<T> items,
+  required String Function(T item) itemLabel,
+  T? selected,
+  bool Function(T item)? isSelected,
+  String searchHint = 'Search',
+  String? addLabel,
+  VoidCallback? onAdd,
+  bool allowClear = false,
+  required void Function(T? value) onSelected,
+}) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: dark ? const Color(0xFF22201C) : const Color(0xFFFFFBF5),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (ctx) {
+      return _SearchPickerSheet<T>(
+        title: title,
+        items: items,
+        itemLabel: itemLabel,
+        selected: selected,
+        isSelected: isSelected,
+        searchHint: searchHint,
+        addLabel: addLabel,
+        onAdd: onAdd,
+        allowClear: allowClear,
+        onSelected: onSelected,
+      );
+    },
+  );
+}
+
+class _SearchPickerSheet<T> extends StatefulWidget {
+  const _SearchPickerSheet({
+    required this.title,
+    required this.items,
+    required this.itemLabel,
+    required this.selected,
+    required this.isSelected,
+    required this.searchHint,
+    required this.addLabel,
+    required this.onAdd,
+    required this.allowClear,
+    required this.onSelected,
+  });
+
+  final String title;
+  final List<T> items;
+  final String Function(T item) itemLabel;
+  final T? selected;
+  final bool Function(T item)? isSelected;
+  final String searchHint;
+  final String? addLabel;
+  final VoidCallback? onAdd;
+  final bool allowClear;
+  final void Function(T? value) onSelected;
+
+  @override
+  State<_SearchPickerSheet<T>> createState() => _SearchPickerSheetState<T>();
+}
+
+class _SearchPickerSheetState<T> extends State<_SearchPickerSheet<T>> {
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = Theme.of(context).colorScheme.onSurface;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final query = _query.trim().toLowerCase();
+    final matches = widget.items.where((item) {
+      if (query.isEmpty) return true;
+      return widget.itemLabel(item).toLowerCase().contains(query);
+    }).toList();
+    final height = MediaQuery.sizeOf(context).height * 0.55;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        12,
+        16,
+        MediaQuery.viewInsetsOf(context).bottom + 16,
+      ),
+      child: SizedBox(
+        height: height,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.title,
+              style: TextStyle(
+                color: ink,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _search,
+              autofocus: true,
+              onTapOutside: (_) =>
+                  FocusManager.instance.primaryFocus?.unfocus(),
+              scrollPadding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+              ),
+              style: TextStyle(color: ink, fontSize: 14),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: widget.searchHint,
+                prefixIcon: Icon(Icons.search, color: muted),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onChanged: (value) => setState(() => _query = value),
+            ),
+            if (widget.allowClear && widget.selected != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    widget.onSelected(null);
+                  },
+                  child: const Text('Clear'),
+                ),
+              ),
+            const SizedBox(height: 4),
+            Expanded(
+              child: matches.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No matches',
+                        style: TextStyle(color: muted),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: matches.length,
+                      itemBuilder: (context, index) {
+                        final item = matches[index];
+                        final chosen = widget.isSelected?.call(item) ??
+                            item == widget.selected;
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            widget.itemLabel(item),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: ink,
+                              fontWeight:
+                                  chosen ? FontWeight.w600 : FontWeight.w500,
+                            ),
+                          ),
+                          trailing: chosen
+                              ? Icon(Icons.check_rounded, color: ink, size: 18)
+                              : null,
+                          onTap: () {
+                            Navigator.pop(context);
+                            widget.onSelected(item);
+                          },
+                        );
+                      },
+                    ),
+            ),
+            if (widget.onAdd != null)
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  widget.onAdd!();
+                },
+                icon: const Icon(Icons.add_rounded),
+                label: Text(widget.addLabel ?? 'Add new'),
+              ),
+          ],
+        ),
       ),
     );
   }

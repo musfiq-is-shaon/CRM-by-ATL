@@ -10,6 +10,8 @@ import '../../../data/repositories/attendance_repository.dart';
 import '../../providers/user_provider.dart';
 import '../../widgets/list_page_state.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/ops/ops.dart';
+import '../../widgets/searchable_dropdown.dart';
 import 'widgets/records_list.dart';
 
 /// Admin-only tab: `GET /api/attendance/all` — everyone’s attendance, optional user filter.
@@ -125,131 +127,111 @@ class _TeamAttendanceTabState extends ConsumerState<TeamAttendanceTab> {
     return 'User';
   }
 
+  List<_TeamEntry> _entries(List<User> users) {
+    final byPerson = <String, List<AttendanceRecord>>{};
+    final order = <String>[];
+    for (final row in _rows) {
+      final key = row.userId.isNotEmpty ? row.userId : 'row-${row.id}';
+      byPerson.putIfAbsent(key, () {
+        order.add(key);
+        return <AttendanceRecord>[];
+      }).add(row);
+    }
+    final canGroup = byPerson.values.any((group) => group.length > 1);
+    if (!canGroup) {
+      return [
+        for (final row in _rows)
+          _TeamEntry.record(row, name: _userLabel(row, users)),
+      ];
+    }
+
+    final keys = [...order]..sort((a, b) {
+        final left = _userLabel(byPerson[a]!.first, users).toLowerCase();
+        final right = _userLabel(byPerson[b]!.first, users).toLowerCase();
+        return left.compareTo(right);
+      });
+    final entries = <_TeamEntry>[];
+    for (final key in keys) {
+      final group = byPerson[key]!;
+      entries.add(_TeamEntry.header(_userLabel(group.first, users)));
+      for (final row in group) {
+        entries.add(_TeamEntry.record(row));
+      }
+    }
+    return entries;
+  }
+
+  Future<void> _pickPerson(List<User> people) async {
+    await showSearchPicker<User>(
+      context: context,
+      title: 'Person',
+      items: people,
+      selected: people.where((u) => u.id == _filterUserId).firstOrNull,
+      searchHint: 'Search people',
+      allowClear: true,
+      isSelected: (user) => user.id == _filterUserId,
+      itemLabel: _personName,
+      onSelected: (user) {
+        if (!mounted) return;
+        setState(() => _filterUserId = user?.id);
+        _load();
+      },
+    );
+  }
+
+  String _personName(User user) {
+    final name = user.name.trim();
+    if (name.isNotEmpty) return name;
+    final email = user.email.trim();
+    if (email.isNotEmpty) return email;
+    return 'User';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final surfaceColor = AppThemeColors.surfaceColor(context);
+    final textPrimary = AppThemeColors.textPrimaryColor(context);
     final usersState = ref.watch(usersProvider);
+    final people = [...usersState.users]..sort(
+        (a, b) => _personName(a).toLowerCase().compareTo(
+              _personName(b).toLowerCase(),
+            ),
+      );
+    User? selectedPerson;
+    for (final user in people) {
+      if (user.id == _filterUserId) {
+        selectedPerson = user;
+        break;
+      }
+    }
+    final entries = _entries(usersState.users);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: AppThemeColors.pagePaddingAll,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: OpsCapsuleWrap(
             children: [
-              Text(
-                'All employees — attendance for the selected period. Optional: filter by person.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: textSecondary,
-                  height: 1.35,
-                ),
+              OpsCapsule(
+                icon: Icons.person_outline_rounded,
+                label: 'Person',
+                value: selectedPerson == null
+                    ? 'Everyone'
+                    : _personName(selectedPerson),
+                filled: selectedPerson != null,
+                onTap: () => _pickPerson(people),
               ),
-              const SizedBox(height: 16),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Period',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          decoration: BoxDecoration(
-                            color: surfaceColor,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: Colors.grey.withValues(alpha: 0.25),
-                            ),
-                          ),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              isExpanded: true,
-                              value: _period,
-                              items: _periods
-                                  .map(
-                                    (p) => DropdownMenuItem(
-                                      value: p,
-                                      child: Text(_fmtPeriod(p)),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (v) {
-                                if (v == null) return;
-                                setState(() => _period = v);
-                                _load();
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'User',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          decoration: BoxDecoration(
-                            color: surfaceColor,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: Colors.grey.withValues(alpha: 0.25),
-                            ),
-                          ),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String?>(
-                              isExpanded: true,
-                              value: _filterUserId,
-                              hint: const Text('All users'),
-                              items: [
-                                const DropdownMenuItem<String?>(
-                                  value: null,
-                                  child: Text('All users'),
-                                ),
-                                ...usersState.users.map(
-                                  (User u) => DropdownMenuItem<String?>(
-                                    value: u.id,
-                                    child: Text(
-                                      u.name.isNotEmpty ? u.name : u.email,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              onChanged: (v) {
-                                setState(() => _filterUserId = v);
-                                _load();
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              OpsMenuCapsule<String>(
+                icon: Icons.date_range_rounded,
+                label: 'Period',
+                value: _period,
+                onChanged: (v) {
+                  setState(() => _period = v);
+                  _load();
+                },
+                options: _periods
+                    .map((p) => OpsMenuOption(value: p, label: _fmtPeriod(p)))
+                    .toList(),
               ),
             ],
           ),
@@ -273,14 +255,27 @@ class _TeamAttendanceTabState extends ConsumerState<TeamAttendanceTab> {
                   padding: AppThemeColors.pagePaddingHorizontal
                       .add(const EdgeInsets.only(bottom: 24)),
                   physics: const AlwaysScrollableScrollPhysics(),
-                  itemCount: _rows.length,
+                  itemCount: entries.length,
                   itemBuilder: (context, index) {
-                    final r = _rows[index];
+                    final entry = entries[index];
+                    if (entry.header != null) {
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 4, bottom: 8),
+                        child: Text(
+                          entry.header!,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: textPrimary,
+                          ),
+                        ),
+                      );
+                    }
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: RecordTile(
-                        record: r,
-                        userHeader: _userLabel(r, usersState.users),
+                        record: entry.record!,
+                        userHeader: entry.name,
                       ),
                     );
                   },
@@ -292,4 +287,16 @@ class _TeamAttendanceTabState extends ConsumerState<TeamAttendanceTab> {
       ],
     );
   }
+}
+
+class _TeamEntry {
+  const _TeamEntry.header(this.header)
+      : record = null,
+        name = null;
+
+  const _TeamEntry.record(this.record, {this.name}) : header = null;
+
+  final String? header;
+  final AttendanceRecord? record;
+  final String? name;
 }

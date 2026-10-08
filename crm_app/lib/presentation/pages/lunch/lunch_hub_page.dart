@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
+import '../../../core/utils/friendly_error_message.dart';
 import '../../providers/lunch_provider.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/ops/ops.dart';
 import 'lunch_employees_page.dart';
 import 'lunch_my_lunch_page.dart';
 import 'lunch_order_summary_page.dart';
 import 'lunch_polls_admin_page.dart';
 import 'lunch_settings_page.dart';
+import 'lunch_ui_helpers.dart';
 
 /// Builds [child] only after its tab has been selected at least once.
 class _DeferredTabLoad extends StatefulWidget {
@@ -89,57 +91,98 @@ class _LunchHubPageState extends ConsumerState<LunchHubPage>
   @override
   Widget build(BuildContext context) {
     final isAdmin = ref.watch(lunchAdminProvider);
-    final bg = AppThemeColors.backgroundColor(context);
     const adminTabCount = 5;
     _syncTabController(isAdmin ? adminTabCount : 1);
 
     if (!isAdmin) {
-      return Scaffold(
-        backgroundColor: bg,
-        appBar: AppThemeColors.appBarTitle(context, 'Lunch'),
-        body: const LunchMyLunchPage(),
+      return OpsModuleScaffold(
+        atmosphere: ModuleKind.lunch,
+        title: 'Lunch',
+        subtitle: "Today's order",
+        body: const LunchMyLunchPage(embedded: true),
       );
     }
 
     final tabIndex = _tabs!.index;
+    final tabInk = ModuleAtmosphere.pageInk(
+      ModuleKind.lunch,
+      Theme.of(context).brightness,
+    );
+    final onHero = ModuleAtmosphere.of(
+      ModuleKind.lunch,
+      scheme: Theme.of(context).colorScheme,
+    ).onHero;
+    final summary = ref.watch(lunchProvider.select((s) => s.orderSummary));
 
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Lunch',
-        bottom: TabBar(
-          controller: _tabs!,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          tabs: const [
-            Tab(text: 'My Lunch'),
-            Tab(text: 'Polls'),
-            Tab(text: 'Summary'),
-            Tab(text: 'Balances'),
-            Tab(text: 'Settings'),
-          ],
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.lunch,
+      title: 'Lunch',
+      subtitle: 'Orders, polls & settings',
+      heroTrailing: tabIndex != 2 || summary == null
+          ? null
+          : IconButton(
+              tooltip: 'Export PDF',
+              icon: Icon(Icons.picture_as_pdf_outlined, color: onHero),
+              onPressed: () async {
+                try {
+                  await exportLunchOrderSummaryPdf(summary);
+                } catch (e) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(friendlyErrorMessage(e))),
+                  );
+                }
+              },
+            ),
+      heroBottom: TabBar(
+        controller: _tabs!,
+        isScrollable: false,
+        labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+        padding: EdgeInsets.zero,
+        labelColor: tabInk,
+        unselectedLabelColor: tabInk.withValues(alpha: 0.58),
+        indicatorColor: tabInk,
+        indicatorSize: TabBarIndicatorSize.tab,
+        labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        unselectedLabelStyle: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
         ),
+        tabs: [
+          for (final label in const [
+            'My Lunch',
+            'Polls',
+            'Summary',
+            'Balances',
+            'Settings',
+          ])
+            Tab(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label),
+              ),
+            ),
+        ],
       ),
       body: IndexedStack(
         index: tabIndex,
         children: [
-          const LunchMyLunchPage(),
+          const LunchMyLunchPage(embedded: true),
           _DeferredTabLoad(
             active: tabIndex == 1,
-            child: const LunchPollsAdminPage(),
+            child: const LunchPollsAdminPage(embedded: true),
           ),
           _DeferredTabLoad(
             active: tabIndex == 2,
-            child: const LunchOrderSummaryPage(),
+            child: const LunchOrderSummaryPage(embedded: true),
           ),
           _DeferredTabLoad(
             active: tabIndex == 3,
-            child: const LunchEmployeesPage(),
+            child: const LunchEmployeesPage(embedded: true),
           ),
           _DeferredTabLoad(
             active: tabIndex == 4,
-            child: const LunchSettingsPage(),
+            child: const LunchSettingsPage(embedded: true),
           ),
         ],
       ),

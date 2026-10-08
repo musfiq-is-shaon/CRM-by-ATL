@@ -4,7 +4,10 @@ import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/utils/async_load_helper.dart';
 import '../../../data/models/leave_model.dart';
 import '../../providers/leave_hr_admin_provider.dart';
+import '../../widgets/app_semantic_pill.dart';
 import '../../widgets/list_page_state.dart';
+import '../../widgets/ops/ops.dart';
+import '../../widgets/status_badge.dart';
 import '../../widgets/loading_widget.dart';
 
 class LeaveHrAdminPage extends ConsumerStatefulWidget {
@@ -53,10 +56,10 @@ class _LeaveHrAdminPageState extends ConsumerState<LeaveHrAdminPage>
 
   @override
   Widget build(BuildContext context) {
-    final bg = AppThemeColors.backgroundColor(context);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-            final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final primaryColor = Theme.of(context).colorScheme.primary;
+    final tabInk = ModuleAtmosphere.pageInk(
+      ModuleKind.leave,
+      Theme.of(context).brightness,
+    );
 
     ref.listen<LeaveHrAdminState>(leaveHrAdminProvider, (prev, next) {
       if (next.error != null &&
@@ -72,47 +75,35 @@ class _LeaveHrAdminPageState extends ConsumerState<LeaveHrAdminPage>
       }
     });
 
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Leave HR (admin)',
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(49),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: Theme.of(context)
-                    .colorScheme
-                    .outlineVariant
-                    .withValues(alpha: 0.45),
-              ),
-              TabBar(
-                controller: _tab,
-                labelColor: primaryColor,
-                unselectedLabelColor: textSecondary,
-                indicatorColor: primaryColor,
-                indicatorSize: TabBarIndicatorSize.label,
-                dividerColor: Colors.transparent,
-                tabs: const [
-                  Tab(text: 'Types'),
-                  Tab(text: 'Weekends'),
-                  Tab(text: 'Holidays'),
-                ],
-              ),
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.leave,
+      title: 'Leave HR',
+      subtitle: 'Types, weekends, holidays',
+      body: Column(
+        children: [
+          TabBar(
+            controller: _tab,
+            labelColor: tabInk,
+            unselectedLabelColor: tabInk.withValues(alpha: 0.58),
+            indicatorColor: tabInk,
+            indicatorSize: TabBarIndicatorSize.label,
+            dividerColor: Colors.transparent,
+            tabs: const [
+              Tab(text: 'Types'),
+              Tab(text: 'Weekends'),
+              Tab(text: 'Holidays'),
             ],
           ),
-        ),
-      ),
-      body: TabBarView(
-        controller: _tab,
-        children: [
-          _TypesTab(textPrimary: textPrimary),
-          _WeekendsTab(textPrimary: textPrimary),
-          _HolidaysTab(textPrimary: textPrimary),
+          Expanded(
+            child: TabBarView(
+              controller: _tab,
+              children: [
+                const _TypesTab(),
+                const _WeekendsTab(),
+                const _HolidaysTab(),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -120,9 +111,7 @@ class _LeaveHrAdminPageState extends ConsumerState<LeaveHrAdminPage>
 }
 
 class _TypesTab extends ConsumerWidget {
-  const _TypesTab({required this.textPrimary});
-
-  final Color textPrimary;
+  const _TypesTab();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -165,46 +154,55 @@ class _TypesTab extends ConsumerWidget {
               final t = s.types[i - 1];
               final inactive = t.isActive == false;
               final cs = Theme.of(context).colorScheme;
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: AppThemeColors.cardColor(context),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppThemeColors.borderColor(context)),
+              return OpsListCard(
+                title: t.name,
+                leading: OpsListCard.iconChip(
+                  context,
+                  icon: Icons.category_outlined,
+                  color: inactive
+                      ? StatusInk.foreground(
+                          Theme.of(context).brightness == Brightness.dark,
+                          StatusTone.muted,
+                        )
+                      : StatusInk.foreground(
+                          Theme.of(context).brightness == Brightness.dark,
+                          StatusTone.good,
+                        ),
                 ),
-                child: ListTile(
-                  title: Text(t.name, style: TextStyle(color: textPrimary)),
-                  subtitle: Text(
-                    inactive ? 'Inactive' : 'Active',
-                    style: TextStyle(
-                      color: inactive ? cs.secondary : cs.tertiary,
+                showChevron: false,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppSemanticPill(
+                      label: inactive ? 'Inactive' : 'Active',
+                      tone: inactive
+                          ? AppSemanticTone.warning
+                          : AppSemanticTone.success,
                     ),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Toggle active',
-                        icon: const Icon(Icons.toggle_on_outlined),
-                        onPressed: () async {
-                          await n.updateLeaveType(
-                            t.id,
-                            isActive: inactive ? true : false,
-                          );
-                        },
-                      ),
-                      IconButton(
-                        tooltip: 'Rename',
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: () => _renameType(context, ref, t),
-                      ),
-                      IconButton(
-                        tooltip: 'Delete',
-                        icon: Icon(Icons.delete_outline, color: cs.error),
-                        onPressed: () => _confirmDeleteType(context, ref, t),
-                      ),
-                    ],
-                  ),
+                    IconButton(
+                      tooltip: 'Toggle active',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.toggle_on_outlined),
+                      onPressed: () async {
+                        await n.updateLeaveType(
+                          t.id,
+                          isActive: inactive ? true : false,
+                        );
+                      },
+                    ),
+                    IconButton(
+                      tooltip: 'Rename',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => _renameType(context, ref, t),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.delete_outline, color: cs.error),
+                      onPressed: () => _confirmDeleteType(context, ref, t),
+                    ),
+                  ],
                 ),
               );
             },
@@ -221,6 +219,10 @@ class _TypesTab extends ConsumerWidget {
       builder: (ctx) => AlertDialog(
         title: const Text('New leave type'),
         content: TextField(
+          scrollPadding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+          ),
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           controller: c,
           decoration: const InputDecoration(labelText: 'Name'),
           autofocus: true,
@@ -249,7 +251,11 @@ class _TypesTab extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Rename leave type'),
-        content: TextField(controller: c, decoration: const InputDecoration(labelText: 'Name')),
+        content: TextField(
+          scrollPadding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+          ),
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),controller: c, decoration: const InputDecoration(labelText: 'Name')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
@@ -267,22 +273,12 @@ class _TypesTab extends ConsumerWidget {
     WidgetRef ref,
     LeaveTypeOption t,
   ) async {
-    final ok = await showDialog<bool>(
+    final ok = await showOpsConfirmDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete leave type'),
-        content: Text('Delete "${t.name}"? This only works if unused.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      title: 'Delete leave type',
+      message: 'Delete "${t.name}"? This only works if unused.',
+      confirmLabel: 'Delete',
+      isDestructive: true,
     );
     if (ok == true && context.mounted) {
       await ref.read(leaveHrAdminProvider.notifier).deleteLeaveType(t.id);
@@ -291,9 +287,7 @@ class _TypesTab extends ConsumerWidget {
 }
 
 class _WeekendsTab extends ConsumerWidget {
-  const _WeekendsTab({required this.textPrimary});
-
-  final Color textPrimary;
+  const _WeekendsTab();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -334,33 +328,21 @@ class _WeekendsTab extends ConsumerWidget {
                 );
               }
               final w = s.weekends[i - 1];
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: AppThemeColors.cardColor(context),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppThemeColors.borderColor(context)),
+              return OpsListCard(
+                title: LeaveWeekend.weekdayLabel(w.dayOfWeek),
+                leading: OpsListCard.iconChip(
+                  context,
+                  icon: Icons.weekend_outlined,
                 ),
-                child: ListTile(
-                  title: Text(
-                    LeaveWeekend.weekdayLabel(w.dayOfWeek),
-                    style: TextStyle(color: textPrimary),
+                showChevron: false,
+                trailing: IconButton(
+                  icon: Icon(
+                    Icons.delete_outline,
+                    color: Theme.of(context).colorScheme.error,
                   ),
-                  subtitle: Text(
-                    'dayOfWeek: ${w.dayOfWeek} (0=Mon … 6=Sun)',
-                    style: TextStyle(
-                      color: AppThemeColors.textSecondaryColor(context),
-                    ),
-                  ),
-                  trailing: IconButton(
-                    icon: Icon(
-                      Icons.delete_outline,
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                    onPressed: () async {
-                      await n.deleteWeekend(w.id);
-                    },
-                  ),
+                  onPressed: () async {
+                    await n.deleteWeekend(w.id);
+                  },
                 ),
               );
             },
@@ -383,7 +365,7 @@ class _WeekendsTab extends ConsumerWidget {
             items: List.generate(7, (d) {
               return DropdownMenuItem(
                 value: d,
-                child: Text('${LeaveWeekend.weekdayLabel(d)} ($d)'),
+                child: Text(LeaveWeekend.weekdayLabel(d)),
               );
             }),
             onChanged: (v) {
@@ -404,14 +386,34 @@ class _WeekendsTab extends ConsumerWidget {
 }
 
 class _HolidaysTab extends ConsumerWidget {
-  const _HolidaysTab({required this.textPrimary});
+  const _HolidaysTab();
 
-  final Color textPrimary;
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
 
   String _fmt(DateTime? d) {
     if (d == null) return '—';
     final x = d.toLocal();
-    return '${x.year}-${x.month.toString().padLeft(2, '0')}-${x.day.toString().padLeft(2, '0')}';
+    return '${x.day} ${_months[x.month - 1]} ${x.year}';
+  }
+
+  String _range(LeaveHoliday h) {
+    final start = _fmt(h.startDate);
+    final end = _fmt(h.endDate);
+    if (start == end) return start;
+    return '$start – $end';
   }
 
   @override
@@ -453,39 +455,31 @@ class _HolidaysTab extends ConsumerWidget {
                 );
               }
               final h = s.holidays[i - 1];
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: AppThemeColors.cardColor(context),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppThemeColors.borderColor(context)),
+              return OpsListCard(
+                title: h.name,
+                subtitle: _range(h),
+                leading: OpsListCard.iconChip(
+                  context,
+                  icon: Icons.celebration_outlined,
                 ),
-                child: ListTile(
-                  title: Text(h.name, style: TextStyle(color: textPrimary)),
-                  subtitle: Text(
-                    '${_fmt(h.startDate)} → ${_fmt(h.endDate)}',
-                    style: TextStyle(
-                      color: AppThemeColors.textSecondaryColor(context),
+                showChevron: false,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => _editHoliday(context, ref, h),
                     ),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: () => _editHoliday(context, ref, h),
+                    IconButton(
+                      icon: Icon(
+                        Icons.delete_outline,
+                        color: Theme.of(context).colorScheme.error,
                       ),
-                      IconButton(
-                        icon: Icon(
-                          Icons.delete_outline,
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                        onPressed: () async {
-                          await n.deleteHoliday(h.id);
-                        },
-                      ),
-                    ],
-                  ),
+                      onPressed: () async {
+                        await n.deleteHoliday(h.id);
+                      },
+                    ),
+                  ],
                 ),
               );
             },
@@ -509,6 +503,10 @@ class _HolidaysTab extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
+          scrollPadding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+          ),
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                   controller: nameC,
                   decoration: const InputDecoration(labelText: 'Name'),
                 ),
@@ -577,6 +575,10 @@ class _HolidaysTab extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
+          scrollPadding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+          ),
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                   controller: nameC,
                   decoration: const InputDecoration(labelText: 'Name'),
                 ),

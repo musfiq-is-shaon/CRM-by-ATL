@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_colors.dart';
 import 'design_tokens.dart';
 import 'color_scheme_semantics.dart';
 
@@ -140,34 +141,34 @@ class AppThemeColors {
 
   /// Standard list body under an app bar (horizontal + top + bottom inset).
   static const EdgeInsets listPagePadding = EdgeInsets.fromLTRB(
-    AppSpacing.pagePadding,
-    AppSpacing.sm,
-    AppSpacing.pagePadding,
-    AppSpacing.pagePadding,
+    AppSpacing.xl,
+    AppSpacing.md,
+    AppSpacing.xl,
+    AppSpacing.xl,
   );
 
   /// Search / filter row above a list (aligned with [listPagePadding] horizontal).
   static const EdgeInsets listHeaderPadding = EdgeInsets.fromLTRB(
-    AppSpacing.pagePadding,
+    AppSpacing.xl,
     AppSpacing.md,
-    AppSpacing.pagePadding,
+    AppSpacing.xl,
     AppSpacing.sm,
   );
 
   /// Tight top under app bar (secondary toolbar / compact header).
   static const EdgeInsets listPagePaddingTightTop = EdgeInsets.fromLTRB(
-    AppSpacing.pagePadding,
-    AppSpacing.sm,
-    AppSpacing.pagePadding,
+    AppSpacing.xl,
+    AppSpacing.md,
+    AppSpacing.xl,
     0,
   );
 
   /// When a FAB overlaps scroll content.
   static const EdgeInsets listPagePaddingFab = EdgeInsets.fromLTRB(
-    AppSpacing.pagePadding,
-    AppSpacing.sm,
-    AppSpacing.pagePadding,
-    88,
+    AppSpacing.xl,
+    AppSpacing.md,
+    AppSpacing.xl,
+    96,
   );
 
   /// Rows inside card-style lists (menu tiles, timing options).
@@ -189,7 +190,7 @@ class AppThemeColors {
 
   /// Standard gap between stacked [CRMCard] rows in lists.
   static const EdgeInsets cardListItemMargin = EdgeInsets.only(
-    bottom: AppSpacing.listItemGap,
+    bottom: AppSpacing.lg,
   );
 
   /// Vertical gap between form fields / sections on scroll pages.
@@ -215,27 +216,42 @@ class AppThemeColors {
     AppSpacing.xs,
   );
 
-  /// Consistent [AppBar] for inner routes (matches [AppTheme] app bar colors).
+  /// Consistent [AppBar] for inner routes.
+  ///
+  /// Pass [blockColor] for a color-blocked header (ops-dashboard language).
   static AppBar appBarTitle(
     BuildContext context,
     String title, {
     List<Widget>? actions,
     Widget? leading,
     PreferredSizeWidget? bottom,
+    Color? blockColor,
+    bool allCaps = false,
   }) {
-    final fg = textPrimaryColor(context);
+    final blocked = blockColor != null;
+    final fg = blocked
+        ? AppColors.onAccent(blockColor)
+        : textPrimaryColor(context);
+    final display = allCaps ? title.toUpperCase() : title;
     return AppBar(
-      backgroundColor: surfaceColor(context),
+      backgroundColor: blockColor ?? surfaceColor(context),
       foregroundColor: fg,
       elevation: 0,
       scrolledUnderElevation: 0,
       leading: leading,
       title: Text(
-        title,
-        style: AppTypography.screenTitle(context),
+        display,
+        style: (allCaps
+                ? AppTypography.displayCaps(context, color: fg)
+                : AppTypography.screenTitle(context))
+            ?.copyWith(
+          color: fg,
+          fontSize: allCaps ? 22 : AppTypography.screenTitleSize,
+        ),
       ),
       actions: actions,
       bottom: bottom,
+      iconTheme: IconThemeData(color: fg),
     );
   }
 

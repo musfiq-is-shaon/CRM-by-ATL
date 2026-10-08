@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/design_tokens.dart';
-import '../../core/theme/theme_extensions.dart';
+import 'crm_card.dart';
 
 /// Static panel matching [CRMCard] surface + border (no tap / ink).
 /// Use for grouped content so visuals stay consistent with cards across the app.
@@ -11,7 +11,7 @@ class ThemedPanel extends StatelessWidget {
     required this.child,
     this.padding,
     this.margin,
-    this.borderRadius = AppRadius.md,
+    this.borderRadius = AppRadius.lg,
     this.hasShadow = false,
   });
 
@@ -23,27 +23,12 @@ class ThemedPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cardColor = context.colors.surfaceContainerHigh;
-    final borderColor = context.colors.outlineVariant.withValues(alpha: 0.65);
-    final accent = context.colors.primary;
-    final shadows = !hasShadow
-        ? null
-        : context.isDark
-        ? AppElevation.cardDark(accent)
-        : AppElevation.cardLight;
-
-    return Container(
+    return CRMCard(
       margin: margin,
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: borderColor),
-        boxShadow: shadows,
-      ),
-      child: Padding(
-        padding: padding ?? const EdgeInsets.all(AppSpacing.md),
-        child: child,
-      ),
+      padding: padding ?? const EdgeInsets.all(AppSpacing.md),
+      borderRadius: borderRadius,
+      hasShadow: hasShadow,
+      child: child,
     );
   }
 }

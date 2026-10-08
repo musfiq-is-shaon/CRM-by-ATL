@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/app_theme_colors.dart';
 import '../providers/auth_provider.dart';
+import 'crm_card.dart';
+import 'ops/ops.dart';
+import 'searchable_dropdown.dart';
 import '../providers/company_provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/user_provider.dart';
@@ -124,12 +126,23 @@ class _CreateCompanyDialogState extends ConsumerState<_CreateCompanyDialog> {
     super.dispose();
   }
 
-  InputDecoration _fieldDecoration(String label, Color textSecondary, Color border) {
-    return InputDecoration(
-      labelText: label,
-      labelStyle: TextStyle(color: textSecondary),
-      border: OutlineInputBorder(borderSide: BorderSide(color: border)),
-      enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: border)),
+  Future<void> _pickFromList({
+    required String label,
+    required List<String> ids,
+    required String? selected,
+    required String Function(String id) labelFor,
+    required ValueChanged<String> onPicked,
+  }) async {
+    await showSearchPicker<String>(
+      context: context,
+      title: label,
+      items: ids,
+      selected: selected,
+      searchHint: 'Search $label',
+      itemLabel: labelFor,
+      onSelected: (value) {
+        if (value != null) onPicked(value);
+      },
     );
   }
 
@@ -199,144 +212,249 @@ class _CreateCompanyDialogState extends ConsumerState<_CreateCompanyDialog> {
 
     _applyDefaultsIfNeeded(currenciesState, usersState);
 
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final borderColor = AppThemeColors.borderColor(context);
-    final primaryColor = Theme.of(context).colorScheme.primary;
-    final surfaceColor = AppThemeColors.surfaceColor(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = ModuleCardFace.title(dark);
+    final textSecondary = ModuleCardFace.subtitle(dark);
+    final mark = ModuleCardFace.mark(ModuleKind.companies, dark);
+    final face = ModuleCardFace.face(ModuleKind.companies, dark);
+    final edge = ModuleCardFace.edge(ModuleKind.companies, dark);
 
     final currenciesLoading =
         currenciesState.isLoading && currenciesState.currencies.isEmpty;
     final usersLoading = usersState.isLoading && usersState.users.isEmpty;
 
-    return AlertDialog(
-      scrollable: true,
-      title: Text('Create Company', style: TextStyle(color: textPrimary)),
-      content: Form(
+    return Dialog(
+      backgroundColor: face,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: edge),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        child: ModuleScope(
+        kind: ModuleKind.companies,
+        child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Back',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  icon: Icon(Icons.arrow_back_rounded, color: textPrimary),
+                  onPressed: _isCreating ? null : () => _closeDialog(),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  'NEW COMPANY',
+                  style: TextStyle(
+                    color: textSecondary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.4,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                width: 36,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: mark,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'New company',
+              style: TextStyle(
+                color: textPrimary,
+                fontSize: 22,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.4,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Name, place, and account owner',
+              style: TextStyle(color: textSecondary, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
             TextFormField(
               controller: _nameController,
-              style: TextStyle(color: textPrimary),
-              decoration: _fieldDecoration('Company Name *', textSecondary, borderColor),
+              onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+              scrollPadding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+              ),
+              style: TextStyle(
+                color: textPrimary,
+                fontSize: 26,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.4,
+              ),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Company name',
+                hintStyle: TextStyle(
+                  color: textSecondary.withValues(alpha: 0.7),
+                  fontSize: 26,
+                  fontWeight: FontWeight.w600,
+                ),
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+              ),
               validator: (value) =>
                   value == null || value.trim().isEmpty
                       ? 'Company name is required'
                       : null,
             ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _locationController,
-              style: TextStyle(color: textPrimary),
-              decoration: _fieldDecoration('Location *', textSecondary, borderColor),
-              validator: (value) =>
-                  value == null || value.trim().isEmpty
+            const SizedBox(height: 8),
+            OpsCapsuleWrap(
+              children: [
+                OpsInlineCapsule(
+                  icon: Icons.place_outlined,
+                  label: 'Location',
+                  controller: _locationController,
+                  hint: 'City',
+                  validator: (value) => value == null || value.trim().isEmpty
                       ? 'Location is required'
                       : null,
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _countryController,
-              style: TextStyle(color: textPrimary),
-              decoration: _fieldDecoration('Country *', textSecondary, borderColor),
-              validator: (value) =>
-                  value == null || value.trim().isEmpty
+                ),
+                OpsInlineCapsule(
+                  icon: Icons.public_rounded,
+                  label: 'Country',
+                  controller: _countryController,
+                  hint: 'Country',
+                  validator: (value) => value == null || value.trim().isEmpty
                       ? 'Country is required'
                       : null,
+                ),
+                OpsCapsule(
+                  icon: Icons.payments_outlined,
+                  label: 'Currency',
+                  value: currenciesLoading
+                      ? 'Loading'
+                      : () {
+                          final currency = currenciesState.currencies
+                              .where((c) => c.id == _selectedCurrencyId)
+                              .firstOrNull;
+                          return currency == null
+                              ? 'Choose'
+                              : currency.code;
+                        }(),
+                  filled: _selectedCurrencyId != null,
+                  onTap: currenciesLoading
+                      ? null
+                      : () => _pickFromList(
+                            label: 'Currency',
+                            ids: currenciesState.currencies
+                                .map((c) => c.id)
+                                .toList(),
+                            selected: _selectedCurrencyId,
+                            labelFor: (id) {
+                              final currency = currenciesState.currencies
+                                  .where((c) => c.id == id)
+                                  .firstOrNull;
+                              if (currency == null) return '';
+                              return '${currency.code} - ${currency.name}';
+                            },
+                            onPicked: (value) =>
+                                setState(() => _selectedCurrencyId = value),
+                          ),
+                ),
+                OpsCapsule(
+                  icon: Icons.person_outline_rounded,
+                  label: 'KAM',
+                  value: usersLoading
+                      ? 'Loading'
+                      : usersState.users
+                              .where((u) => u.id == _selectedKamUserId)
+                              .firstOrNull
+                              ?.name ??
+                          'Choose',
+                  filled: _selectedKamUserId != null,
+                  onTap: usersLoading
+                      ? null
+                      : () => _pickFromList(
+                            label: 'KAM',
+                            ids: usersState.users.map((u) => u.id).toList(),
+                            selected: _selectedKamUserId,
+                            labelFor: (id) =>
+                                usersState.users
+                                    .where((u) => u.id == id)
+                                    .firstOrNull
+                                    ?.name ??
+                                '',
+                            onPicked: (value) =>
+                                setState(() => _selectedKamUserId = value),
+                          ),
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              key: ValueKey('currency-${_selectedCurrencyId ?? 'none'}'),
-              isExpanded: true,
-              initialValue: _selectedCurrencyId,
-              decoration: _fieldDecoration('Currency *', textSecondary, borderColor),
-              items: currenciesState.currencies.map((currency) {
-                return DropdownMenuItem(
-                  value: currency.id,
-                  child: Text('${currency.code} - ${currency.name}'),
-                );
-              }).toList(),
-              onChanged: currenciesLoading
-                  ? null
-                  : (value) => setState(() => _selectedCurrencyId = value),
-              validator: (value) {
-                if (currenciesLoading) return 'Currencies are still loading';
-                if (value == null || value.isEmpty) return 'Currency is required';
-                return null;
-              },
-            ),
-            if (currenciesLoading)
+            if (currenciesLoading || usersLoading)
               Padding(
-                padding: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.only(top: 8),
                 child: LinearProgressIndicator(
-                  color: primaryColor,
-                  backgroundColor: primaryColor.withValues(alpha: 0.15),
+                  color: mark,
+                  backgroundColor: mark.withValues(alpha: 0.15),
                 ),
               ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              key: ValueKey('kam-${_selectedKamUserId ?? 'none'}'),
-              isExpanded: true,
-              initialValue: _selectedKamUserId,
-              decoration: _fieldDecoration(
-                'KAM (Key Account Manager) *',
-                textSecondary,
-                borderColor,
-              ),
-              dropdownColor: surfaceColor,
-              items: usersState.users
-                  .map(
-                    (user) => DropdownMenuItem(
-                      value: user.id,
-                      child: Text(
-                        user.name,
-                        style: TextStyle(color: textPrimary),
-                      ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: _isCreating ? null : () => _closeDialog(),
+                  child: Text('Cancel', style: TextStyle(color: textSecondary)),
+                ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: _isCreating ? null : _submit,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: mark,
+                    foregroundColor: const Color(0xFF16141A),
+                    disabledBackgroundColor: mark.withValues(alpha: 0.4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 12,
                     ),
-                  )
-                  .toList(),
-              onChanged: usersLoading
-                  ? null
-                  : (value) => setState(() => _selectedKamUserId = value),
-              validator: (value) {
-                if (usersLoading) return 'Users are still loading';
-                if (value == null || value.isEmpty) return 'KAM is required';
-                return null;
-              },
-            ),
-            if (usersLoading)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: LinearProgressIndicator(
-                  color: primaryColor,
-                  backgroundColor: primaryColor.withValues(alpha: 0.15),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  child: _isCreating
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFF16141A),
+                          ),
+                        )
+                      : const Text(
+                          'Create',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
                 ),
-              ),
+              ],
+            ),
           ],
         ),
+        ),
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _isCreating ? null : () => _closeDialog(),
-          child: Text('Cancel', style: TextStyle(color: primaryColor)),
-        ),
-        TextButton(
-          onPressed: _isCreating ? null : _submit,
-          child: _isCreating
-              ? SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: primaryColor,
-                  ),
-                )
-              : Text('Create', style: TextStyle(color: primaryColor)),
-        ),
-      ],
     );
   }
 }

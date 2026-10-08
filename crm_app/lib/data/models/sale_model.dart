@@ -133,7 +133,10 @@ class Sale {
   bool get isProspect => status == 'prospect';
   bool get isNegotiation => status == 'negotiation';
   bool get isClosed => status == 'closed';
-  bool get isClosedWon => status == 'closed_won';
+  bool get isClosedWon {
+    final key = status.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+    return key == 'closed_won' || key == 'closedwon';
+  }
   bool get isClosedLost => status == 'closed_lost';
   bool get isDisqualified => status == 'disqualified';
 

@@ -28,9 +28,10 @@ class AppSectionHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                title,
+                title.toUpperCase(),
                 style: AppTypography.sectionTitle(context)?.copyWith(
                       color: primary,
+                      letterSpacing: 1.0,
                     ),
               ),
               if (subtitle != null && subtitle!.isNotEmpty) ...[

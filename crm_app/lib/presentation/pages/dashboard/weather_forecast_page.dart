@@ -2,48 +2,69 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_page_transitions.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/weather_model.dart';
 import '../../providers/dashboard_weather_provider.dart';
 import '../../widgets/crm_card.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/ops/ops.dart';
 import '../../widgets/weather_mood_animation.dart';
-import '../../widgets/weather_palette.dart';
 
 class WeatherForecastPage extends ConsumerWidget {
   const WeatherForecastPage({super.key});
 
   static Future<void> open(BuildContext context) {
     return Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => const WeatherForecastPage()),
+      AppPageRoute<void>(builder: (_) => const WeatherForecastPage()),
     );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final weatherAsync = ref.watch(dashboardWeatherProvider);
-    final bg = AppThemeColors.backgroundColor(context);
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
 
-    return Scaffold(
-      backgroundColor: bg,
-      body: weatherAsync.when(
-        skipLoadingOnReload: true,
-        skipLoadingOnRefresh: true,
-        loading: () => const _ForecastSkeleton(),
-        error: (_, _) => _ErrorBody(
+    Widget backButton() => IconButton(
+          tooltip: 'Back',
+          icon: Icon(Icons.arrow_back, color: onHero),
+          onPressed: () => Navigator.pop(context),
+        );
+
+    return weatherAsync.when(
+      skipLoadingOnReload: true,
+      skipLoadingOnRefresh: true,
+      loading: () => OpsModuleScaffold(
+      atmosphere: ModuleKind.dashboard,
+        title: 'Forecast',
+        subtitle: 'Loading…',
+        heroLeading: backButton(),
+        body: const _ForecastSkeleton(),
+      ),
+      error: (_, _) => OpsModuleScaffold(
+      atmosphere: ModuleKind.dashboard,
+        title: 'Forecast',
+        heroLeading: backButton(),
+        body: _ErrorBody(
           onRetry: () => ref.read(dashboardWeatherProvider.notifier).refresh(),
         ),
-        data: (weather) {
-          if (weather == null) {
-            return _ErrorBody(
+      ),
+      data: (weather) {
+        if (weather == null) {
+          return OpsModuleScaffold(
+      atmosphere: ModuleKind.dashboard,
+            title: 'Forecast',
+            heroLeading: backButton(),
+            body: _ErrorBody(
               onRetry: () =>
                   ref.read(dashboardWeatherProvider.notifier).refresh(),
-            );
-          }
-          return _ForecastBody(weather: weather);
-        },
-      ),
+            ),
+          );
+        }
+        return _ForecastBody(weather: weather);
+      },
     );
   }
 }
@@ -78,71 +99,21 @@ class _ForecastSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final topInset = MediaQuery.paddingOf(context).top;
-    return CustomScrollView(
+    return ListView(
       physics: const NeverScrollableScrollPhysics(),
-      slivers: [
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: topInset + 252,
-            child: const Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.xxl,
-                AppSpacing.lg,
-                AppSpacing.lg,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(height: kToolbarHeight),
-                  ShimmerLoading(width: 160, height: 14),
-                  Spacer(),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            ShimmerLoading(width: 100, height: 18),
-                            SizedBox(height: 8),
-                            ShimmerLoading(width: 88, height: 44),
-                            SizedBox(height: 8),
-                            ShimmerLoading(width: 140, height: 12),
-                          ],
-                        ),
-                      ),
-                      ShimmerLoading(
-                        width: 84,
-                        height: 84,
-                        borderRadius: AppRadius.lg,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        SliverPadding(
-          padding: AppThemeColors.pagePaddingAll,
-          sliver: SliverList(
-            delegate: SliverChildListDelegate(const [
-              ShimmerLoading(width: 120, height: 16),
-              SizedBox(height: AppSpacing.sm),
-              ShimmerCard(height: 64),
-              SizedBox(height: AppSpacing.sm),
-              ShimmerCard(height: 64),
-              SizedBox(height: AppSpacing.sm),
-              ShimmerCard(height: 64),
-              SizedBox(height: AppSpacing.md),
-              ShimmerLoading(width: 100, height: 16),
-              SizedBox(height: AppSpacing.sm),
-              ShimmerCard(height: 140),
-            ]),
-          ),
-        ),
+      padding: AppThemeColors.pagePaddingAll,
+      children: const [
+        ShimmerLoading(width: 120, height: 16),
+        SizedBox(height: AppSpacing.sm),
+        ShimmerCard(height: 64),
+        SizedBox(height: AppSpacing.sm),
+        ShimmerCard(height: 64),
+        SizedBox(height: AppSpacing.sm),
+        ShimmerCard(height: 64),
+        SizedBox(height: AppSpacing.md),
+        ShimmerLoading(width: 100, height: 16),
+        SizedBox(height: AppSpacing.sm),
+        ShimmerCard(height: 140),
       ],
     );
   }
@@ -161,228 +132,174 @@ class _ForecastBodyState extends ConsumerState<_ForecastBody> {
   @override
   Widget build(BuildContext context) {
     final weather = widget.weather;
-    final palette = WeatherPalette.resolve(weather, context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
 
-    return RefreshIndicator(
-      onRefresh: () => ref.read(dashboardWeatherProvider.notifier).refresh(),
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverAppBar(
-            expandedHeight: 252,
-            pinned: true,
-            stretch: true,
-            backgroundColor: palette.gradient.last,
-            foregroundColor: palette.text,
-            flexibleSpace: FlexibleSpaceBar(
-              stretchModes: const [StretchMode.zoomBackground],
-              background: ClipRect(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: palette.gradient,
+    final subtitleParts = <String>[
+      weather.conditionLabel,
+      if (weather.feelsLikeC != null)
+        'Feels like ${weather.feelsLikeC!.round()}°',
+    ];
+
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.dashboard,
+      title: '${weather.temperatureC.round()}°',
+      subtitle: subtitleParts.join(' · '),
+      allCaps: false,
+      heroLeading: IconButton(
+        tooltip: 'Back',
+        icon: Icon(Icons.arrow_back, color: onHero),
+        onPressed: () => Navigator.pop(context),
+      ),
+      heroBottom: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 16,
+                      color: onHero.withValues(alpha: 0.9),
                     ),
-                  ),
-                  child: SafeArea(
-                    bottom: false,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Positioned(
-                          left: 20,
-                          right: 20,
-                          top: kToolbarHeight + 4,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.location_on_outlined,
-                                    size: 16,
-                                    color: palette.text.withValues(alpha: 0.9),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      weather.locationLabel,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        color: palette.text
-                                            .withValues(alpha: 0.92),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (weather.lastUpdated != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 20),
-                                  child: Text(
-                                    'Updated ${DateFormat.jm().format(weather.lastUpdated!)}',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: palette.text
-                                          .withValues(alpha: 0.72),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        weather.locationLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: onHero.withValues(alpha: 0.92),
                         ),
-                        Positioned(
-                          left: 20,
-                          right: 20,
-                          bottom: 16,
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final narrow = constraints.maxWidth < 320;
-                              final animSize = narrow ? 72.0 : 84.0;
-                              final tempSize = narrow ? 48.0 : 56.0;
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    '${weather.temperatureC.round()}°',
-                                    style: TextStyle(
-                                      fontSize: tempSize,
-                                      fontWeight: FontWeight.w300,
-                                      height: 1,
-                                      color: palette.text,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          weather.conditionLabel,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: narrow ? 15 : 17,
-                                            fontWeight: FontWeight.w700,
-                                            color: palette.text,
-                                          ),
-                                        ),
-                                        if (weather.feelsLikeC != null)
-                                          Text(
-                                            'Feels like ${weather.feelsLikeC!.round()}°',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: palette.text
-                                                  .withValues(alpha: 0.85),
-                                            ),
-                                          ),
-                                        if (weather.highC != null &&
-                                            weather.lowC != null)
-                                          Text(
-                                            'H:${weather.highC!.round()}° L:${weather.lowC!.round()}°',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: palette.text
-                                                  .withValues(alpha: 0.85),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                  WeatherMoodAnimation(
-                                    kind: weather.kind,
-                                    size: animSize,
-                                    isDay: weather.isDay,
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ),
+                if (weather.lastUpdated != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 20, top: 2),
+                    child: Text(
+                      'Updated ${DateFormat.jm().format(weather.lastUpdated!)}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: onHero.withValues(alpha: 0.72),
+                      ),
+                    ),
+                  ),
+                if (weather.highC != null && weather.lowC != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'H:${weather.highC!.round()}° L:${weather.lowC!.round()}°',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: onHero.withValues(alpha: 0.88),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: AppThemeColors.pagePaddingAll,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (weather.alerts.isNotEmpty) ...[
-                    _WeatherAlertCard(alert: weather.alerts.first),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-                  _WeatherInsightCard(weather: weather),
-                  const SizedBox(height: AppSpacing.md),
-                  _StatsRow(weather: weather),
-                  const SizedBox(height: AppSpacing.lg),
-                  Text(
-                    'Next hours',
-                    style: AppTypography.sectionTitle(context),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  if (weather.hourly.isEmpty)
-                    Text('Hourly forecast unavailable', style: TextStyle(color: textSecondary))
-                  else
-                    SizedBox(
-                      height: 118,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: weather.hourly.length,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(width: AppSpacing.sm),
-                        itemBuilder: (context, i) =>
-                            _HourlyTile(point: weather.hourly[i]),
-                      ),
-                    ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Text(
-                    '${weather.daily.length}-day forecast',
-                    style: AppTypography.sectionTitle(context),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  if (weather.daily.isEmpty)
-                    Text('Daily forecast unavailable', style: TextStyle(color: textSecondary))
-                  else
-                    CRMCard(
-                      padding: EdgeInsets.zero,
-                      child: Column(
-                        children: [
-                          for (var i = 0; i < weather.daily.length; i++) ...[
-                            if (i > 0) const Divider(height: 1),
-                            _DailyRow(point: weather.daily[i]),
-                          ],
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Text(
-                    'Powered by ${weather.dataSourceLabel ?? 'WeatherAPI.com'}',
-                    style: TextStyle(fontSize: 11, color: textSecondary),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                ],
-              ),
-            ),
+          WeatherMoodAnimation(
+            kind: weather.kind,
+            size: 72,
+            isDay: weather.isDay,
           ),
         ],
       ),
+      body: RefreshIndicator(
+        onRefresh: () => ref.read(dashboardWeatherProvider.notifier).refresh(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: AppThemeColors.pagePaddingAll,
+          children: [
+            if (weather.alerts.isNotEmpty) ...[
+              _WeatherAlertCard(alert: weather.alerts.first),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            _ConditionsStrip(weather: weather),
+            if (_insightAddsDetail(weather)) ...[
+              const SizedBox(height: AppSpacing.md),
+              _WeatherInsightCard(weather: weather),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              'Next hours',
+              style: AppTypography.sectionTitle(context),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (weather.hourly.isEmpty)
+              Text(
+                'Hourly forecast unavailable',
+                style: TextStyle(color: textSecondary),
+              )
+            else
+              SizedBox(
+                height: 118,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: weather.hourly.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: AppSpacing.sm),
+                  itemBuilder: (context, i) =>
+                      _HourlyTile(point: weather.hourly[i]),
+                ),
+              ),
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              '${weather.daily.length}-day forecast',
+              style: AppTypography.sectionTitle(context),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (weather.daily.isEmpty)
+              Text(
+                'Daily forecast unavailable',
+                style: TextStyle(color: textSecondary),
+              )
+            else
+              CRMCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < weather.daily.length; i++) ...[
+                      if (i > 0) const Divider(height: 1),
+                      _DailyRow(point: weather.daily[i]),
+                    ],
+                  ],
+                ),
+              ),
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              'Powered by ${weather.dataSourceLabel ?? 'WeatherAPI.com'}',
+              style: TextStyle(fontSize: 11, color: textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+          ],
+        ),
+      ),
     );
   }
+}
+
+/// True when [DashboardWeather.smartSummary] adds something the hero
+/// condition line does not already say.
+bool _insightAddsDetail(DashboardWeather weather) {
+  final summary = weather.smartSummary.trim().toLowerCase();
+  if (summary.isEmpty) return false;
+  if (summary == 'current conditions near you' ||
+      summary == 'tonight near you') {
+    return false;
+  }
+  final condition = weather.conditionLabel.trim().toLowerCase();
+  if (condition.isNotEmpty && summary == condition) return false;
+  if (weather.alerts.isNotEmpty &&
+      summary == weather.alerts.first.headline.trim().toLowerCase()) {
+    return false;
+  }
+  return true;
 }
 
 class _WeatherInsightCard extends StatelessWidget {
@@ -423,7 +340,7 @@ class _WeatherInsightCard extends StatelessWidget {
                   'Weather insight',
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: cs.primary,
                   ),
                 ),
@@ -483,7 +400,7 @@ class _WeatherAlertCard extends StatelessWidget {
                   alert.event ?? 'Weather alert',
                   style: TextStyle(
                     color: cs.error,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
                 ),
@@ -503,8 +420,8 @@ class _WeatherAlertCard extends StatelessWidget {
   }
 }
 
-class _StatsRow extends StatelessWidget {
-  const _StatsRow({required this.weather});
+class _ConditionsStrip extends StatelessWidget {
+  const _ConditionsStrip({required this.weather});
 
   final DashboardWeather weather;
 
@@ -522,78 +439,53 @@ class _StatsRow extends StatelessWidget {
         ),
       if (weather.uvIndex != null)
         (Icons.wb_sunny_outlined, 'UV ${weather.uvLabel}', '${weather.uvIndex}'),
-      if (weather.visibilityKm != null)
-        (
-          Icons.visibility_outlined,
-          'Visibility',
-          '${weather.visibilityKm!.toStringAsFixed(1)} km',
-        ),
-      if (weather.pressureMb != null)
-        (
-          Icons.speed_rounded,
-          'Pressure',
-          '${weather.pressureMb!.round()} mb',
-        ),
-      if (weather.windGustKmh != null)
-        (
-          Icons.storm_outlined,
-          'Gusts',
-          '${weather.windGustKmh!.round()} km/h',
-        ),
     ];
 
     if (items.isEmpty) return const SizedBox.shrink();
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 620 ? 3 : 2;
-        final width =
-            (constraints.maxWidth - AppSpacing.sm * (columns - 1)) / columns;
-        return Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          children: [
-            for (final item in items)
-              SizedBox(
-                width: width,
-                child: CRMCard(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Row(
-                    children: [
-                      Icon(item.$1, size: 19, color: textSecondary),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.$2,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: textSecondary,
-                              ),
-                            ),
-                            Text(
-                              item.$3,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+    return CRMCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.md,
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0)
+              Container(
+                width: 1,
+                height: 36,
+                color: Theme.of(context)
+                    .colorScheme
+                    .outlineVariant
+                    .withValues(alpha: 0.5),
               ),
+            Expanded(
+              child: Column(
+                children: [
+                  Icon(items[i].$1, size: 18, color: textSecondary),
+                  const SizedBox(height: 4),
+                  Text(
+                    items[i].$3,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
+                  Text(
+                    items[i].$2,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: textSecondary),
+                  ),
+                ],
+              ),
+            ),
           ],
-        );
-      },
+        ],
+      ),
     );
   }
 }
@@ -632,7 +524,7 @@ class _HourlyTile extends StatelessWidget {
             Text(
               '${point.temperatureC.round()}°',
               style: const TextStyle(
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 fontSize: 13,
               ),
             ),
@@ -715,7 +607,7 @@ class _DailyRow extends StatelessWidget {
             child: Text(
               '${point.highC.round()}°',
               textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
             ),
           ),
         ],

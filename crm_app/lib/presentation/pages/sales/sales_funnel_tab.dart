@@ -5,24 +5,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
+import '../../../core/theme/app_page_transitions.dart';
 import '../../../core/utils/async_load_helper.dart';
 import '../../../data/models/company_model.dart';
+import '../../../data/models/currency_model.dart';
 import '../../../data/models/sale_model.dart';
 import '../../../data/models/status_config_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../core/constants/rbac_page_keys.dart';
 import '../../providers/sale_provider.dart';
 import '../../providers/company_provider.dart';
+import '../../providers/currency_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../providers/status_config_provider.dart';
 import '../../providers/rbac_provider.dart'
     show rbacAccessDigestProvider, rbacModuleAdminProvider;
-import '../../widgets/crm_card.dart';
-import '../../widgets/status_badge.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/list_page_state.dart';
 import '../../widgets/searchable_dropdown.dart';
 import '../../widgets/app_search_filter_bar.dart';
+import '../../widgets/crm_card.dart';
+import '../../widgets/ops/ops.dart';
+import '../../widgets/status_badge.dart';
 import 'sale_detail_page.dart';
 
 /// Avoid hundreds of tabs / Wrap chips if the API returns a huge status list.
@@ -78,14 +82,17 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
       ref.read(salesProvider.notifier).loadSales();
       ref.read(companiesProvider.notifier).loadCompanies();
       ref.read(usersProvider.notifier).loadUsers();
+      ref.read(currenciesProvider.notifier).loadCurrencies();
     });
   }
 
   void _applyTabIndexToProvider() {
     if (!mounted) return;
     final idx = _tabController.index;
-    final status =
-        idx < _pipelineStatuses.length ? _pipelineStatuses[idx] : null;
+    if (idx < 0) return;
+    final status = idx < _pipelineStatuses.length
+        ? _pipelineStatuses[idx]
+        : null;
     ref.read(salesProvider.notifier).setStatusFilter(status);
     if (_selectedStatus != status) {
       setState(() => _selectedStatus = status);
@@ -127,8 +134,10 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
           if (!mounted) return;
           if (_samePipeline(list, _pipelineStatuses)) return;
           // Keep tab index + controller length + _pipelineStatuses in sync.
-          final savedIndex =
-              _tabController.index.clamp(0, _pipelineStatuses.length);
+          final savedIndex = _tabController.index.clamp(
+            0,
+            _pipelineStatuses.length,
+          );
           _tabController.removeListener(_onTabIndexChanged);
           _tabController.dispose();
           _tabController = TabController(
@@ -159,9 +168,6 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
 
     final companiesState = ref.watch(companiesProvider);
     final usersState = ref.watch(usersProvider);
-    final surfaceColor = AppThemeColors.surfaceColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final primaryColor = Theme.of(context).colorScheme.primary;
 
     // Count active filters
     int activeFilterCount = 0;
@@ -184,88 +190,203 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
       activeFilterCount++;
     }
 
-    // Search + pipeline TabBar stay here (not in parent AppBar) to avoid overflow.
-    return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppSearchFilterBar(
-            controller: _searchController,
-            hintText: 'Search deals...',
-            activeFilterCount: activeFilterCount,
-            onChanged: (value) {
-              _searchDebounce?.cancel();
-              _searchDebounce = Timer(const Duration(milliseconds: 450), () {
-                ref.read(salesProvider.notifier).setListSearchAndReload(value);
-              });
-              setState(() {});
-            },
-            onClear: () {
-              _searchDebounce?.cancel();
-              _searchController.clear();
-              ref.read(salesProvider.notifier).setListSearchAndReload(null);
-              setState(() {});
-            },
-            onFilterTap: () => _showFilterSheet(
-              context,
-              companiesState,
-              usersState,
-            ),
-          ),
-          Divider(
-            height: 1,
-            thickness: 1,
-            color: Theme.of(context)
-                .colorScheme
-                .outlineVariant
-                .withValues(alpha: 0.45),
-          ),
-          Material(
-            color: surfaceColor,
-            child: TabBar(
-              controller: _tabController,
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              padding: EdgeInsets.zero,
-              labelPadding: const EdgeInsetsDirectional.only(
-                start: 12,
-                end: 16,
-              ),
-              automaticIndicatorColorAdjustment: false,
-              labelColor: primaryColor,
-              unselectedLabelColor: textSecondary,
-              indicatorColor: primaryColor,
-              indicatorSize: TabBarIndicatorSize.label,
-              dividerColor: Colors.transparent,
-              tabs: [
-                ..._pipelineStatuses.map(
-                  (s) => Tab(text: _dealTabLabel(s)),
-                ),
-                const Tab(text: 'All'),
-              ],
-            ),
-          ),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
+    final visibleDeals = _visibleDeals(salesState, null);
+    final currencies = ref.watch(currenciesProvider).currencies;
+    final currencyTotals = _currencyTotals(
+      visibleDeals,
+      companiesState.companies,
+      currencies,
+    );
+    final countByStatus = <String, int>{};
+    for (final sale in visibleDeals) {
+      countByStatus[sale.status] = (countByStatus[sale.status] ?? 0) + 1;
+    }
+    final countInk = AppThemeColors.textTertiaryColor(context);
+
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.sales,
+      title: 'Deals',
+      titleBeside: currencyTotals.isEmpty
+          ? null
+          : Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                ..._pipelineStatuses.map((s) => _buildSalesList(salesState, s)),
-                _buildSalesList(salesState, null),
+                for (final total in currencyTotals)
+                  _DealCurrencyPill(total: total),
               ],
+            ),
+      fabTooltip: 'Add',
+      onFabPressed: () {
+        showOpsFormSheet(
+          context: context,
+          builder: (_) => const SaleFormPage(),
+        );
+      },
+      heroTrailing: AppSearchFilterBar(
+        controller: _searchController,
+        hintText: 'Search deals...',
+        padding: EdgeInsets.zero,
+        activeFilterCount: activeFilterCount,
+        onChanged: (value) {
+          _searchDebounce?.cancel();
+          _searchDebounce = Timer(const Duration(milliseconds: 450), () {
+            ref.read(salesProvider.notifier).setListSearchAndReload(value);
+          });
+          setState(() {});
+        },
+        onClear: () {
+          _searchDebounce?.cancel();
+          _searchController.clear();
+          ref.read(salesProvider.notifier).setListSearchAndReload(null);
+          setState(() {});
+        },
+        onFilterTap: () => _showFilterSheet(
+          context,
+          companiesState,
+          usersState,
+        ),
+      ),
+      heroBottom: TabBar(
+            controller: _tabController,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            padding: EdgeInsets.zero,
+            labelPadding: const EdgeInsetsDirectional.only(start: 12, end: 16),
+            automaticIndicatorColorAdjustment: false,
+            labelColor: ModuleAtmosphere.pageInk(
+              ModuleKind.sales,
+              Theme.of(context).brightness,
+            ),
+            unselectedLabelColor: ModuleAtmosphere.pageInk(
+              ModuleKind.sales,
+              Theme.of(context).brightness,
+            ).withValues(alpha: 0.58),
+            indicatorColor: ModuleAtmosphere.pageInk(
+              ModuleKind.sales,
+              Theme.of(context).brightness,
+            ),
+            indicatorSize: TabBarIndicatorSize.label,
+            dividerColor: Colors.transparent,
+            tabs: [
+              for (final status in _pipelineStatuses)
+                _countTab(
+                  _dealTabLabel(status),
+                  countByStatus[status] ?? 0,
+                  countInk,
+                ),
+              _countTab('All', visibleDeals.length, countInk),
+            ],
+          ),
+      body: TabBarView(
+        key: ValueKey('${_pipelineStatuses.join('|')}|all'),
+        controller: _tabController,
+        children: [
+          for (final s in _pipelineStatuses) _buildSalesList(salesState, s),
+          _buildSalesList(salesState, null),
+        ],
+      ),
+    );
+  }
+
+  Tab _countTab(String label, int count, Color countInk) {
+    return Tab(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label),
+          const SizedBox(width: 6),
+          Text(
+            '$count',
+            style: TextStyle(
+              color: countInk,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],
-      );
+      ),
+    );
   }
 
-  Widget _buildSalesList(
-    SalesState state,
-    String? status,
+  List<_CurrencyTotal> _currencyTotals(
+    List<Sale> deals,
+    List<Company> companies,
+    List<Currency> currencies,
   ) {
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final textTertiary = AppThemeColors.textTertiaryColor(context);
-    final primaryColor = Theme.of(context).colorScheme.primary;
+    final amounts = <String, double>{};
+    final symbols = <String, String>{};
+    for (final sale in deals) {
+      final currency = _currencyOf(sale, companies, currencies);
+      final code = (currency?.code ?? 'BDT').trim().toUpperCase();
+      final rawSymbol = currency?.symbol?.trim();
+      symbols[code] = (rawSymbol != null && rawSymbol.isNotEmpty)
+          ? rawSymbol
+          : _symbolFor(code);
+      amounts[code] = (amounts[code] ?? 0) + (sale.expectedRevenue ?? 0);
+    }
+    final codes = amounts.keys.toList()
+      ..sort((a, b) {
+        const rank = {'BDT': 0, 'USD': 1};
+        final byRank = (rank[a] ?? 9).compareTo(rank[b] ?? 9);
+        if (byRank != 0) return byRank;
+        return a.compareTo(b);
+      });
+    return [
+      for (final code in codes)
+        _CurrencyTotal(
+          code: code,
+          symbol: symbols[code] ?? _symbolFor(code),
+          amount: amounts[code] ?? 0,
+        ),
+    ];
+  }
 
+  Currency? _currencyOf(
+    Sale sale,
+    List<Company> companies,
+    List<Currency> currencies,
+  ) {
+    final embedded = sale.company?.currency;
+    if (embedded != null && embedded.code.trim().isNotEmpty) return embedded;
+    final companyId = sale.company?.id ?? sale.companyId;
+    Company? company;
+    if (companyId != null && companyId.isNotEmpty) {
+      for (final item in companies) {
+        if (item.id == companyId) {
+          company = item;
+          break;
+        }
+      }
+    }
+    final fromCompany = company?.currency;
+    if (fromCompany != null && fromCompany.code.trim().isNotEmpty) {
+      return fromCompany;
+    }
+    final currencyId = company?.currencyId ?? sale.company?.currencyId;
+    if (currencyId == null || currencyId.isEmpty) return null;
+    for (final item in currencies) {
+      if (item.id == currencyId) return item;
+    }
+    return null;
+  }
+
+  String _symbolFor(String code) {
+    switch (code) {
+      case 'USD':
+        return '\$';
+      case 'EUR':
+        return '€';
+      case 'GBP':
+        return '£';
+      case 'BDT':
+      default:
+        return AppConstants.currencySymbol;
+    }
+  }
+
+  List<Sale> _visibleDeals(SalesState state, String? status) {
     // Always copy: provider may hold an unmodifiable list; we sort in place below.
     var sales = List<Sale>.from(state.sales);
     if (status != null) {
@@ -274,22 +395,16 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
 
     // Search is applied server-side via GET /api/sales?search=
 
-    // Apply local filters (from filter dialog)
-    // Apply KAM filter
     if (_selectedKamUserId != null && _selectedKamUserId!.isNotEmpty) {
       sales = sales
           .where((s) => s.company?.kamUserId == _selectedKamUserId)
           .toList();
     }
 
-    // Apply category filter from provider is already applied in filteredSales
-
-    // Apply company filter
     if (_selectedCompanyId != null && _selectedCompanyId!.isNotEmpty) {
       sales = sales.where((s) => s.companyId == _selectedCompanyId).toList();
     }
 
-    // Apply revenue range filter
     if (_selectedRevenueRange != null && _selectedRevenueRange!.isNotEmpty) {
       sales = sales.where((s) {
         final revenue = s.expectedRevenue ?? 0;
@@ -308,7 +423,6 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
       }).toList();
     }
 
-    // Apply date range filter
     if (_startDate != null || _endDate != null) {
       sales = sales.where((s) {
         if (s.expectedClosingDate == null) return false;
@@ -323,7 +437,6 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
       }).toList();
     }
 
-    // Apply sorting
     sales.sort((a, b) {
       int comparison;
       switch (_sortBy) {
@@ -346,6 +459,16 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
       }
       return _sortAscending ? comparison : -comparison;
     });
+    return sales;
+  }
+
+  Widget _buildSalesList(
+    SalesState state,
+    String? status,
+  ) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final mark = ModuleCardFace.mark(ModuleKind.sales, dark);
+    final sales = _visibleDeals(state, status);
 
     return AsyncScreenView(
       isLoading: state.isLoading && state.sales.isEmpty,
@@ -361,9 +484,9 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
       emptyIcon: Icons.trending_up,
       emptyButtonText: 'Add Deal',
       onEmptyAction: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => const SaleFormPage()),
+        showOpsFormSheet(
+          context: context,
+          builder: (_) => const SaleFormPage(),
         );
       },
       content: RefreshIndicator(
@@ -378,94 +501,52 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
             itemCount: sales.length,
             itemBuilder: (context, index) {
               final sale = sales[index];
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: CRMCard(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => SaleDetailPage(saleId: sale.id),
+              final subtitleParts = <String>[
+                sale.company?.name ?? 'No company',
+                if (sale.expectedClosingDate != null)
+                  'Close ${_formatDate(sale.expectedClosingDate!)}',
+              ];
+              return OpsListCard(
+                staggerIndex: index,
+                title: sale.prospect,
+                subtitle: subtitleParts.join(' · '),
+                leading: OpsListCard.iconChip(
+                  context,
+                  icon: Icons.trending_up,
+                  color: mark,
+                ),
+                trailing: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      sale.formattedRevenue,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        height: 1.1,
+                        color: mark,
                       ),
-                    );
-                  },
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  sale.prospect,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    color: textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  sale.company?.name ?? 'No company',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: textSecondary,
-                                  ),
-                                ),
-                                if (sale.company?.kamUser != null) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'KAM: ${sale.company!.kamUser!.name}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: primaryColor,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                sale.formattedRevenue,
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: primaryColor,
-                                ),
-                              ),
-                          const SizedBox(height: 4),
-                          if (sale.category != null)
-                            StatusBadge(
-                              status: sale.category!,
-                              type: 'category',
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      StatusBadge(status: sale.status, type: 'sale'),
-                      const Spacer(),
-                      if (sale.expectedClosingDate != null)
-                        Text(
-                          'Close: ${_formatDate(sale.expectedClosingDate!)}',
-                          style: TextStyle(fontSize: 12, color: textTertiary),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+                    ),
+                    const SizedBox(height: 2),
+                    StatusBadge(
+                      status: sale.status,
+                      type: 'sale',
+                      compact: true,
+                    ),
+                  ],
+                ),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    AppPageRoute(
+                      builder: (context) => SaleDetailPage(saleId: sale.id),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -517,13 +598,8 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
           borderSide: BorderSide(color: borderColor),
         );
 
-    showModalBottomSheet(
+    showOpsBottomSheet(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: surfaceColor,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setModalState) => SingleChildScrollView(
           child: Padding(
@@ -906,14 +982,12 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
                           .read(salesProvider.notifier)
                           .setCategoryFilter(localSelectedCategory);
 
-                      final allIdx = _pipelineStatuses.length;
                       final st = localSelectedStatus;
-                      final tabIdx =
-                          st == null ? allIdx : _pipelineStatuses.indexOf(st);
-                      final safeIdx = (tabIdx >= 0 ? tabIdx : allIdx)
-                          .clamp(0, _tabController.length - 1);
-                      if (_tabController.index != safeIdx) {
-                        _tabController.animateTo(safeIdx);
+                      final tabIdx = st == null
+                          ? _pipelineStatuses.length
+                          : _pipelineStatuses.indexOf(st);
+                      if (tabIdx >= 0 && _tabController.index != tabIdx) {
+                        _tabController.animateTo(tabIdx);
                       }
 
                       await ref
@@ -986,4 +1060,137 @@ Widget _salesFunnelDateFilterButton({
       ),
     ),
   );
+}
+
+class _CurrencyTotal {
+  const _CurrencyTotal({
+    required this.code,
+    required this.symbol,
+    required this.amount,
+  });
+
+  final String code;
+  final String symbol;
+  final double amount;
+}
+
+class _DealCurrencyPill extends StatelessWidget {
+  const _DealCurrencyPill({required this.total});
+
+  final _CurrencyTotal total;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final tone = _tone(total.code, dark);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(3, 3, 10, 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: tone.mark,
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                total.symbol,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  height: 1,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              total.code,
+              style: TextStyle(
+                color: tone.ink,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                height: 1,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              _amount(total.amount),
+              style: TextStyle(
+                color: tone.ink,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _amount(double value) {
+    final negative = value < 0;
+    final fixed = value.abs().toStringAsFixed(2);
+    final parts = fixed.split('.');
+    final digits = parts[0];
+    final groups = <String>[];
+    for (var end = digits.length; end > 0; end -= 3) {
+      final start = end - 3 < 0 ? 0 : end - 3;
+      groups.add(digits.substring(start, end));
+    }
+    return '${negative ? '-' : ''}${groups.reversed.join(',')}.${parts[1]}';
+  }
+
+  static ({Color background, Color ink, Color mark}) _tone(
+    String code,
+    bool dark,
+  ) {
+    switch (code) {
+      case 'USD':
+        return dark
+            ? (
+                background: const Color(0xFF3A2228),
+                ink: const Color(0xFFFFB4C0),
+                mark: const Color(0xFFE11D48),
+              )
+            : (
+                background: const Color(0xFFFDE8EC),
+                ink: const Color(0xFFD13B52),
+                mark: const Color(0xFFF0627D),
+              );
+      case 'BDT':
+        return dark
+            ? (
+                background: const Color(0xFF143528),
+                ink: const Color(0xFF86EFAC),
+                mark: const Color(0xFF16A34A),
+              )
+            : (
+                background: const Color(0xFFE3F8EC),
+                ink: const Color(0xFF17803F),
+                mark: const Color(0xFF22C55E),
+              );
+      default:
+        return dark
+            ? (
+                background: const Color(0xFF1A2E4A),
+                ink: const Color(0xFF9CC4F5),
+                mark: const Color(0xFF3D6294),
+              )
+            : (
+                background: const Color(0xFFE7F0FB),
+                ink: const Color(0xFF1D4E89),
+                mark: const Color(0xFF3D6AAD),
+              );
+    }
+  }
 }

@@ -51,7 +51,7 @@ class _LunchBalancePageState extends ConsumerState<LunchBalancePage> {
         children: [
           Text(
             'My balance',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: textPrimary),
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: textPrimary),
           ),
           const SizedBox(height: 16),
           CRMCard(
@@ -66,7 +66,7 @@ class _LunchBalancePageState extends ConsumerState<LunchBalancePage> {
                       : '${AppConstants.currencySymbol}${bal.balance}',
                   style: TextStyle(
                     fontSize: bal == null ? 18 : 32,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                     color: bal == null ? textSecondary : cs.primary,
                   ),
                 ),
@@ -83,7 +83,7 @@ class _LunchBalancePageState extends ConsumerState<LunchBalancePage> {
           const SizedBox(height: 16),
           Text(
             'Recent transactions',
-            style: TextStyle(fontWeight: FontWeight.w700, color: textPrimary),
+            style: TextStyle(fontWeight: FontWeight.w600, color: textPrimary),
           ),
           const SizedBox(height: 8),
           if (state.transactions.isEmpty)
@@ -116,7 +116,7 @@ class _LunchBalancePageState extends ConsumerState<LunchBalancePage> {
                       Text(
                         '${tx.amount >= 0 ? '+' : ''}${tx.amount}',
                         style: TextStyle(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: tx.amount >= 0 ? cs.tertiary : cs.error,
                         ),
                       ),
@@ -166,7 +166,7 @@ class _LunchHistoryPageState extends ConsumerState<LunchHistoryPage> {
         children: [
           Text(
             'Vote history',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: textPrimary),
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: textPrimary),
           ),
           const SizedBox(height: 4),
           Text(

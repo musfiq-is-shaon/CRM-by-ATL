@@ -7,20 +7,16 @@ import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/lunch_model.dart';
 import '../../providers/lunch_provider.dart';
+import '../../widgets/crm_card.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/ops/ops.dart';
 import 'lunch_ui_helpers.dart';
 
 enum _HistoryPreset { thisMonth, last7Days, lastMonth, custom }
 
 Future<void> showLunchVoteHistorySheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showOpsBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: AppThemeColors.backgroundColor(context),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
     builder: (_) => const _LunchVoteHistorySheet(),
   );
 }
@@ -148,7 +144,7 @@ class _LunchVoteHistorySheetState extends ConsumerState<_LunchVoteHistorySheet> 
                           'Vote history',
                           style: TextStyle(
                             fontSize: 20,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w600,
                             color: textPrimary,
                           ),
                         ),
@@ -235,7 +231,7 @@ class _LunchVoteHistorySheetState extends ConsumerState<_LunchVoteHistorySheet> 
                           'TOTAL FOR RANGE',
                           style: TextStyle(
                             fontSize: 10,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             letterSpacing: 0.4,
                             color: textSecondary,
                           ),
@@ -253,7 +249,7 @@ class _LunchVoteHistorySheetState extends ConsumerState<_LunchVoteHistorySheet> 
                     totalsReady ? '$total ${AppConstants.currencySymbol}' : '—',
                     style: TextStyle(
                       fontSize: 18,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                       color: !totalsReady
                           ? textSecondary
                           : (total < 0 ? cs.error : lunchBrandGreen),
@@ -328,11 +324,7 @@ class _LunchVoteHistorySheetState extends ConsumerState<_LunchVoteHistorySheet> 
                             padding: EdgeInsets.only(bottom: 12),
                             child: LinearProgressIndicator(minHeight: 2),
                           ),
-                        _HistoryTableHeader(textSecondary: textSecondary),
-                        const Divider(height: 1),
-                        ...rows.map((r) => _HistoryRow(row: r)),
-                        const Divider(height: 1),
-                        _HistoryTotalFooter(total: total, textSecondary: textSecondary),
+                        ...rows.map((r) => _HistoryDayCard(row: r)),
                       ],
                     ),
             ),
@@ -371,38 +363,8 @@ class _PresetChip extends StatelessWidget {
   }
 }
 
-class _HistoryTableHeader extends StatelessWidget {
-  const _HistoryTableHeader({required this.textSecondary});
-
-  final Color textSecondary;
-
-  @override
-  Widget build(BuildContext context) {
-    TextStyle h() => TextStyle(
-      fontSize: 10,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0.4,
-      color: lunchBrandPurple,
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          Expanded(flex: 3, child: Text('DATE', style: h())),
-          Expanded(flex: 4, child: Text('MENU ITEM', style: h())),
-          Expanded(flex: 2, child: Text('TYPE', style: h())),
-          Expanded(
-            flex: 2,
-            child: Text('AMOUNT', style: h(), textAlign: TextAlign.end),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HistoryRow extends StatelessWidget {
-  const _HistoryRow({required this.row});
+class _HistoryDayCard extends StatelessWidget {
+  const _HistoryDayCard({required this.row});
 
   final LunchVoteHistoryRow row;
 
@@ -411,112 +373,54 @@ class _HistoryRow extends StatelessWidget {
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final cs = Theme.of(context).colorScheme;
-    final kind = row.optionType != null ? lunchOptionKindFrom(row.optionType) : null;
     final amount = row.amount;
+    final date = row.pollDate != null
+        ? DateFormat('EEE, MMM d, yyyy').format(row.pollDate!.toLocal())
+        : '—';
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 3,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.only(bottom: 10),
+      child: CRMCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              date,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 15,
+                color: textPrimary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              row.menuItem ?? '—',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
               children: [
+                if (row.optionType != null && row.optionType!.isNotEmpty)
+                  lunchOptionTypeBadge(row.optionType!, shortLabel: true)
+                else
+                  Text('—', style: TextStyle(color: textSecondary)),
+                const Spacer(),
                 Text(
-                  row.pollDate != null
-                      ? DateFormat('MMM d, yyyy').format(row.pollDate!.toLocal())
-                      : '—',
+                  amount != null ? '$amount ${AppConstants.currencySymbol}' : '—',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                    color: textPrimary,
+                    fontSize: 16,
+                    color: amount != null && amount < 0 ? cs.error : textPrimary,
                   ),
-                ),
-                Text(
-                  row.pollTitle,
-                  style: TextStyle(fontSize: 11, color: textSecondary),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
-          ),
-          Expanded(
-            flex: 4,
-            child: Text(
-              row.menuItem ?? '—',
-              style: TextStyle(fontSize: 13, color: textPrimary),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: kind != null
-                ? Align(
-                    alignment: Alignment.centerLeft,
-                    child: lunchOptionTypeBadge(
-                      row.optionType!,
-                      fontSize: 9,
-                      shortLabel: true,
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-          Expanded(
-            flex: 2,
-            child: Text(
-              amount != null ? '$amount ${AppConstants.currencySymbol}' : '—',
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-                color: amount != null && amount < 0 ? cs.error : textPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HistoryTotalFooter extends StatelessWidget {
-  const _HistoryTotalFooter({required this.total, required this.textSecondary});
-
-  final num total;
-  final Color textSecondary;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 9,
-            child: Text(
-              'TOTAL FOR RANGE',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: textSecondary,
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: Text(
-              '$total ${AppConstants.currencySymbol}',
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: total < 0 ? cs.error : lunchBrandGreen,
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

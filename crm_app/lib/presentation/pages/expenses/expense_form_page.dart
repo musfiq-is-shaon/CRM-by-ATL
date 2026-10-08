@@ -4,8 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/constants/rbac_page_keys.dart';
-import '../../../core/theme/app_theme_colors.dart';
-import '../../../core/theme/design_tokens.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../data/models/company_model.dart';
 import '../../../data/models/expense_model.dart';
 import '../../providers/expense_provider.dart';
 import '../../providers/company_provider.dart';
@@ -13,8 +13,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/rbac_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../providers/currency_provider.dart';
-import '../../widgets/crm_card.dart';
-import '../../widgets/crm_text_field.dart';
+import '../../widgets/ops/ops.dart';
 import '../../widgets/searchable_dropdown.dart';
 import '../../widgets/create_company_dialog.dart';
 import '../../widgets/celebration_shell.dart';
@@ -36,6 +35,7 @@ class _ExpenseFormPageState extends ConsumerState<ExpenseFormPage> {
   late TextEditingController _notesController;
 
   String? _selectedCompanyId;
+  String? _selectedCompanyName;
   String? _selectedPurposeId;
   /// When editing an expense whose purpose id is missing from the loaded catalog.
   String? _orphanPurposeLabel;
@@ -88,6 +88,8 @@ class _ExpenseFormPageState extends ConsumerState<ExpenseFormPage> {
             ? expenseAsync.purposeName!.trim()
             : null;
         _selectedCompanyId = expenseAsync.companyId;
+        final loadedName = expenseAsync.company?.name.trim() ?? '';
+        _selectedCompanyName = loadedName.isEmpty ? null : loadedName;
         _selectedTripType = expenseAsync.tripType ?? 'single_trip';
         _selectedStatus = expenseAsync.status;
         _selectedDate = expenseAsync.date;
@@ -110,6 +112,55 @@ class _ExpenseFormPageState extends ConsumerState<ExpenseFormPage> {
     if (result != null && mounted) {
       setState(() => _selectedCompanyId = result);
     }
+  }
+
+  Future<void> _pickExpenseCompany(List<Company> companies) async {
+    await showSearchPicker<String>(
+      context: context,
+      title: 'Company',
+      items: companies.map((c) => c.id).toList(),
+      selected: _selectedCompanyId,
+      itemLabel: (id) =>
+          companies.where((c) => c.id == id).firstOrNull?.name ?? '',
+      searchHint: 'Search companies',
+      addLabel: 'Add company',
+      onAdd: () => _showCreateCompanyDialog(context),
+      onSelected: (value) {
+        if (!mounted || value == null) return;
+        final picked =
+            companies.where((c) => c.id == value).firstOrNull?.name.trim();
+        setState(() {
+          _selectedCompanyId = value;
+          if (picked != null && picked.isNotEmpty) {
+            _selectedCompanyName = picked;
+          }
+        });
+      },
+    );
+  }
+
+  Future<void> _pickPurpose() async {
+    final purposes = ref.read(expensePurposesProvider).valueOrNull ?? const [];
+    final items = _purposesForDropdown(purposes);
+    if (!mounted) return;
+    if (items.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No purposes are set up yet.')),
+      );
+      return;
+    }
+    await showSearchPicker<String>(
+      context: context,
+      title: 'Purpose',
+      items: items.map((p) => p.id).toList(),
+      selected: _selectedPurposeId,
+      searchHint: 'Search purposes',
+      itemLabel: (id) => items.where((e) => e.id == id).firstOrNull?.name ?? '',
+      onSelected: (value) {
+        if (!mounted || value == null) return;
+        setState(() => _selectedPurposeId = value);
+      },
+    );
   }
 
   List<ExpensePurpose> _purposesForDropdown(List<ExpensePurpose> api) {
@@ -171,7 +222,7 @@ class _ExpenseFormPageState extends ConsumerState<ExpenseFormPage> {
     if (_selectedPurposeId == null || _selectedPurposeId!.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please select an expense purpose from the list'),
+          content: Text('Please select a conveyance purpose from the list'),
         ),
       );
       return;
@@ -263,456 +314,161 @@ class _ExpenseFormPageState extends ConsumerState<ExpenseFormPage> {
   @override
   Widget build(BuildContext context) {
     final isAdmin = ref.watch(rbacModuleAdminProvider(RbacPageKey.expenses));
-    final bgColor = AppThemeColors.backgroundColor(context);
-    final surfaceColor = AppThemeColors.surfaceColor(context);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final borderColor = AppThemeColors.borderColor(context);
-    final cs = Theme.of(context).colorScheme;
-    final primaryColor = cs.primary;
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
 
     return CelebrationShell(
       celebrating: _celebrating,
       confettiController: _confettiController,
-      title: 'Expense submitted!',
-      message: 'Your expense was added successfully.',
+      title: 'Conveyance submitted!',
+      message: 'Your conveyance was added successfully.',
       icon: Icons.receipt_long_rounded,
-      child: Scaffold(
-        backgroundColor: bgColor,
-        appBar: AppThemeColors.appBarTitle(
-          context,
-          widget.expenseId == null ? 'New Expense' : 'Edit Expense',
-          leading: IconButton(
-            tooltip: 'Close',
-            icon: const Icon(Icons.close),
-            onPressed: _celebrating ? null : () => Navigator.pop(context),
-          ),
-          actions: [
-            TextButton(
-              onPressed: (_isLoading || _celebrating) ? null : _saveExpense,
-              child: _isLoading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Save'),
-            ),
-          ],
+      child: OpsFormScaffold(
+      atmosphere: ModuleKind.expenses,
+        title: widget.expenseId == null ? 'New Conveyance' : 'Edit Conveyance',
+        subtitle: 'Log trip cost and purpose',
+        submitLabel: 'Save',
+        submitLoading: _isLoading,
+        submitEnabled: !_celebrating,
+        onSubmit: _saveExpense,
+        heroLeading: IconButton(
+          tooltip: 'Back',
+          icon: Icon(Icons.arrow_back_rounded, color: onHero),
+          onPressed: _celebrating ? null : () => Navigator.pop(context),
         ),
-      body: SingleChildScrollView(
-        padding: AppThemeColors.pagePaddingAll,
-        child: Form(
+        body: Form(
           key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: ListView(
+            shrinkWrap: OpsFormSheetScope.isSheet(context),
+            primary: OpsFormSheetScope.isSheet(context) ? false : null,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
-              CRMCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Company Dropdown (Required)
-                    Consumer(
-                      builder: (context, ref, child) {
-                        final companiesState = ref.watch(companiesProvider);
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            CompanyDropdown(
-                              companies: companiesState.companies,
-                              value: _selectedCompanyId,
-                              hintText: 'Select a company',
-                              labelText: 'Company *',
-                              dropdownColor: surfaceColor,
-                              textColor: textPrimary,
-                              hintColor: textSecondary,
-                              required: true,
-                              isLoading: companiesState.isLoading,
-                              onChanged: (value) {
-                                setState(() {
-                                  _selectedCompanyId = value;
-                                });
-                              },
-                              onAddNew: () => _showCreateCompanyDialog(context),
-                              validator: (value) {
-                                if (_selectedCompanyId == null ||
-                                    _selectedCompanyId!.isEmpty) {
-                                  return 'Company is required';
-                                }
-                                return null;
-                              },
-                            ),
-                            if (companiesState.error != null &&
-                                companiesState.companies.isEmpty) ...[
-                              const SizedBox(height: AppSpacing.sm),
-                              Text(
-                                companiesState.error!,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: () => ref
-                                    .read(companiesProvider.notifier)
-                                    .loadCompanies(refresh: true),
-                                child: const Text('Retry loading companies'),
-                              ),
-                            ],
-                          ],
-                        );
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    // Date Field (Required)
-                    TextFormField(
-                      style: TextStyle(color: textPrimary),
-                      decoration: InputDecoration(
-                        labelText: 'Date *',
-                        labelStyle: TextStyle(color: textSecondary),
-                        hintText: 'Select date',
-                        hintStyle: TextStyle(
-                          color: textSecondary.withValues(alpha: 0.6),
-                        ),
-                        suffixIcon: IconButton(
-                          icon: Icon(Icons.calendar_today, color: textSecondary),
-                          onPressed: _selectDate,
-                        ),
-                      ),
-                      readOnly: true,
-                      controller: TextEditingController(
-                        text: _selectedDate != null
-                            ? '${_selectedDate!.day}/${_selectedDate!.month}/${_selectedDate!.year}'
-                            : '',
-                      ),
-                      onTap: _selectDate,
-                      validator: (value) {
-                        if (_selectedDate == null) {
-                          return 'Date is required';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    // Amount Field (Required)
-                    TextFormField(
-                      controller: _amountController,
-                      style: TextStyle(color: textPrimary),
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: 'Amount *',
-                        labelStyle: TextStyle(color: textSecondary),
-                        hintText: 'Enter amount',
-                        hintStyle: TextStyle(
-                          color: textSecondary.withValues(alpha: 0.6),
-                        ),
-                        prefixText: '${AppConstants.currencySymbol} ',
-                        prefixStyle: TextStyle(color: textPrimary),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Amount is required';
-                        }
-                        if (double.tryParse(value) == null) {
-                          return 'Please enter a valid number';
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-
-              CRMCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Trip Type Dropdown
-                    Text(
-                      'Trip Type',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Container(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: borderColor),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  _selectedTripType = 'single_trip';
-                                });
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: AppSpacing.sm + 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _selectedTripType == 'single_trip'
-                                      ? primaryColor
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.only(
-                                    topLeft: Radius.circular(AppRadius.md - 1),
-                                    bottomLeft: Radius.circular(AppRadius.md - 1),
-                                  ),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    'Single Trip',
-                                    style: TextStyle(
-                                      color: _selectedTripType == 'single_trip'
-                                          ? cs.onPrimary
-                                          : textPrimary,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  _selectedTripType = 'round_trip';
-                                });
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: AppSpacing.sm + 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _selectedTripType == 'round_trip'
-                                      ? primaryColor
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.only(
-                                    topRight: Radius.circular(AppRadius.md - 1),
-                                    bottomRight: Radius.circular(AppRadius.md - 1),
-                                  ),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    'Round Trip',
-                                    style: TextStyle(
-                                      color: _selectedTripType == 'round_trip'
-                                          ? cs.onPrimary
-                                          : textPrimary,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+              OpsComposer(
+                children: [
+                  OpsCapsuleWrap(
+                    children: [
+                      OpsMenuCapsule<String>(
+                        icon: Icons.alt_route_rounded,
+                        label: 'Trip',
+                        value: _selectedTripType,
+                        onChanged: (v) => setState(() => _selectedTripType = v),
+                        options: const [
+                          OpsMenuOption(value: 'single_trip', label: 'Single'),
+                          OpsMenuOption(value: 'round_trip', label: 'Round'),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    CRMTextField(
-                      label: 'From Location',
-                      hint: 'Enter starting location',
-                      controller: _fromLocationController,
-                      prefixIcon: Icon(
-                        Icons.location_on_outlined,
-                        color: textSecondary,
+                      OpsInlineCapsule(
+                        icon: Icons.payments_outlined,
+                        label: 'Amount',
+                        controller: _amountController,
+                        hint: '0.00',
+                        prefixText: '${AppConstants.currencySymbol} ',
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Amount is required';
+                          }
+                          if (double.tryParse(value) == null) {
+                            return 'Enter a number';
+                          }
+                          return null;
+                        },
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    CRMTextField(
-                      label: 'To Location',
-                      hint: 'Enter destination',
-                      controller: _toLocationController,
-                      prefixIcon: Icon(Icons.location_on, color: textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-
-              CRMCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Purpose (catalog) + optional notes — API: purposeId + purpose
-                    Consumer(
-                      builder: (context, ref, _) {
-                        final asyncPurposes = ref.watch(expensePurposesProvider);
-                        return asyncPurposes.when(
-                          data: (purposes) {
-                            final items = _purposesForDropdown(purposes);
-                            if (items.isEmpty) {
-                              return Text(
-                                'No expense purposes are available. Add them via the API or ask an admin.',
-                                style: TextStyle(color: textSecondary, fontSize: 14),
-                              );
-                            }
-                            return SearchableDropdown<String>(
-                              items: items.map((p) => p.id).toList(),
-                              value: _selectedPurposeId,
-                              hintText: 'Select expense purpose',
-                              labelText: 'Purpose *',
-                              itemLabelBuilder: (id) {
-                                final p = items.firstWhere((e) => e.id == id);
-                                return p.name;
-                              },
-                              dropdownColor: surfaceColor,
-                              textColor: textPrimary,
-                              hintColor: textSecondary,
-                              required: true,
-                              onChanged: (value) {
-                                setState(() {
-                                  _selectedPurposeId = value;
-                                });
-                              },
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return 'Select a purpose';
-                                }
-                                return null;
-                              },
-                            );
-                          },
-                          loading: () => const LinearProgressIndicator(),
-                          error: (e, _) => Text(
-                            'Could not load expense purposes. Pull to retry or reopen.',
-                            style: TextStyle(color: textSecondary, fontSize: 14),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    CRMTextField(
-                      label: 'Notes (optional)',
-                      hint: 'e.g. transport, client name',
-                      controller: _notesController,
-                      maxLines: 3,
-                      prefixIcon: Icon(Icons.notes_outlined, color: textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Status Dropdown (only for editing and admin users)
-              if (widget.expenseId != null && isAdmin) ...[
-                const SizedBox(height: AppSpacing.md),
-                CRMCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Status',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: textSecondary,
-                        ),
+                      OpsCapsule(
+                        icon: Icons.event_rounded,
+                        label: 'Date',
+                        value: _selectedDate == null
+                            ? 'Choose'
+                            : '${_selectedDate!.day}/${_selectedDate!.month}/${_selectedDate!.year}',
+                        filled: _selectedDate != null,
+                        onTap: _selectDate,
                       ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: borderColor),
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: GestureDetector(
-                                onTap: () {
-                                  setState(() {
-                                    _selectedStatus = 'unpaid';
-                                  });
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: AppSpacing.sm + 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _selectedStatus == 'unpaid'
-                                        ? AppThemeColors.expenseUnpaidColor(context)
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.only(
-                                      topLeft: Radius.circular(AppRadius.md - 1),
-                                      bottomLeft: Radius.circular(AppRadius.md - 1),
-                                    ),
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      'Unpaid',
-                                      style: TextStyle(
-                                        color: _selectedStatus == 'unpaid'
-                                            ? cs.onPrimary
-                                            : textPrimary,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: GestureDetector(
-                                onTap: () {
-                                  setState(() {
-                                    _selectedStatus = 'paid';
-                                  });
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: AppSpacing.sm + 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _selectedStatus == 'paid'
-                                        ? AppThemeColors.expensePaidColor(context)
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.only(
-                                      topRight: Radius.circular(AppRadius.md - 1),
-                                      bottomRight: Radius.circular(AppRadius.md - 1),
-                                    ),
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      'Paid',
-                                      style: TextStyle(
-                                        color: _selectedStatus == 'paid'
-                                            ? cs.onPrimary
-                                            : textPrimary,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                      Consumer(
+                        builder: (context, ref, _) {
+                          final companies = ref.watch(companiesProvider);
+                          final listed = companies.companies
+                              .where((c) => c.id == _selectedCompanyId)
+                              .firstOrNull
+                              ?.name
+                              .trim();
+                          final name = (listed != null && listed.isNotEmpty)
+                              ? listed
+                              : _selectedCompanyName;
+                          return OpsCapsule(
+                            icon: Icons.apartment_rounded,
+                            label: 'Company',
+                            value: (name == null || name.isEmpty)
+                                ? 'Choose'
+                                : name,
+                            filled: name != null && name.isNotEmpty,
+                            onTap: () =>
+                                _pickExpenseCompany(companies.companies),
+                          );
+                        },
+                      ),
+                      Consumer(
+                        builder: (context, ref, _) {
+                          final asyncPurposes = ref.watch(expensePurposesProvider);
+                          final purposeName = asyncPurposes.maybeWhen(
+                            data: (purposes) {
+                              final items = _purposesForDropdown(purposes);
+                              return items
+                                  .where((p) => p.id == _selectedPurposeId)
+                                  .firstOrNull
+                                  ?.name;
+                            },
+                            orElse: () => null,
+                          );
+                          return OpsCapsule(
+                            icon: Icons.flag_outlined,
+                            label: 'Purpose',
+                            value: purposeName ?? 'Choose',
+                            filled: purposeName != null,
+                            onTap: _pickPurpose,
+                          );
+                        },
                       ),
                     ],
                   ),
-                ),
-              ],
-
-              const SizedBox(height: AppSpacing.xl),
+                  OpsCapsuleWrap(
+                    children: [
+                      OpsInlineCapsule(
+                        icon: Icons.trip_origin,
+                        label: 'From',
+                        controller: _fromLocationController,
+                        hint: 'Start',
+                      ),
+                      OpsInlineCapsule(
+                        icon: Icons.place_outlined,
+                        label: 'To',
+                        controller: _toLocationController,
+                        hint: 'Destination',
+                      ),
+                    ],
+                  ),
+                  if (widget.expenseId != null && isAdmin)
+                    OpsMenuCapsule<String>(
+                      icon: Icons.payments_outlined,
+                      label: 'Status',
+                      value: _selectedStatus,
+                      onChanged: (v) => setState(() => _selectedStatus = v),
+                      options: const [
+                        OpsMenuOption(value: 'unpaid', label: 'Unpaid'),
+                        OpsMenuOption(value: 'paid', label: 'Paid'),
+                      ],
+                    ),
+                  OpsComposerNote(
+                    controller: _notesController,
+                    hint: 'Notes, client, or transport',
+                  ),
+                ],
+              ),
             ],
           ),
         ),
       ),
-    ),
     );
   }
 }

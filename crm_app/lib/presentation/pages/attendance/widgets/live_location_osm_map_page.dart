@@ -5,7 +5,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/services/location_service.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme_colors.dart';
+import '../../../widgets/ops/ops.dart';
 
 /// Full-screen map using [OpenStreetMap raster tiles](https://operations.osmfoundation.org/policies/tiles/)
 /// (same data project as Nominatim reverse geocoding used elsewhere).
@@ -97,121 +99,123 @@ class _LiveLocationOsmMapPageState extends ConsumerState<LiveLocationOsmMapPage>
 
   @override
   Widget build(BuildContext context) {
-    final bg = AppThemeColors.backgroundColor(context);
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final cs = Theme.of(context).colorScheme;
+    // Attendance family uses secondary; keep primary as alternate ops accent.
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
     final point = LatLng(_lat, _lng);
 
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Live location',
-        actions: [
-          IconButton(
-            tooltip: 'Refresh location',
-            onPressed: _busy ? null : _refreshPosition,
-            icon: _busy
-                ? SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: cs.onSurface,
-                    ),
-                  )
-                : const Icon(Icons.refresh),
-          ),
-        ],
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.attendance,
+      title: 'Live location',
+      heroLeading: IconButton(
+        tooltip: 'Back',
+        icon: Icon(Icons.arrow_back, color: onHero),
+        onPressed: () => Navigator.pop(context),
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_label != null) ...[
-                  Text(
-                    _label!,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: textPrimary,
-                      height: 1.25,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 4),
-                ],
-                Text(
-                  '${_lat.toStringAsFixed(5)}, ${_lng.toStringAsFixed(5)}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontFamily: 'monospace',
-                    color: textSecondary,
-                  ),
+      heroTrailing: IconButton(
+        tooltip: 'Refresh location',
+        onPressed: _busy ? null : _refreshPosition,
+        icon: _busy
+            ? SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: onHero,
                 ),
-              ],
+              )
+            : Icon(Icons.refresh, color: onHero),
+      ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          FlutterMap(
+            mapController: _mapController,
+            options: MapOptions(
+              // Keep stable so rebuilds (e.g. after refresh) do not reset pan/zoom.
+              initialCenter: _initialMapCenter,
+              initialZoom: _zoom,
+              minZoom: 3,
+              maxZoom: 19,
             ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: FlutterMap(
-                  mapController: _mapController,
-                  options: MapOptions(
-                    // Keep stable so rebuilds (e.g. after refresh) do not reset pan/zoom.
-                    initialCenter: _initialMapCenter,
-                    initialZoom: _zoom,
-                    minZoom: 3,
-                    maxZoom: 19,
+            children: [
+              TileLayer(
+                urlTemplate:
+                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'app.atl.crm',
+              ),
+              // Center-aligned icon: geographic point = icon center (avoids tip/padding drift when zooming).
+              MarkerLayer(
+                rotate: false,
+                markers: [
+                  Marker(
+                    point: point,
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    rotate: false,
+                    child: Icon(
+                      Icons.location_on,
+                      size: 36,
+                      color: cs.primary,
+                      shadows: const [
+                        Shadow(
+                          blurRadius: 4,
+                          color: Colors.black26,
+                          offset: Offset(0, 1),
+                        ),
+                      ],
+                    ),
                   ),
+                ],
+              ),
+              RichAttributionWidget(
+                attributions: [
+                  TextSourceAttribution(
+                    '© OpenStreetMap contributors',
+                    onTap: () {
+                      _openOsmCopyright();
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 40,
+            child: Material(
+              color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.94),
+              elevation: 2,
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'app.atl.crm',
-                    ),
-                    // Center-aligned icon: geographic point = icon center (avoids tip/padding drift when zooming).
-                    MarkerLayer(
-                      rotate: false,
-                      markers: [
-                        Marker(
-                          point: point,
-                          width: 36,
-                          height: 36,
-                          alignment: Alignment.center,
-                          rotate: false,
-                          child: Icon(
-                            Icons.location_on,
-                            size: 36,
-                            color: cs.primary,
-                            shadows: const [
-                              Shadow(
-                                blurRadius: 4,
-                                color: Colors.black26,
-                                offset: Offset(0, 1),
-                              ),
-                            ],
-                          ),
+                    if (_label != null)
+                      Text(
+                        _label!,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                          height: 1.25,
                         ),
-                      ],
-                    ),
-                    RichAttributionWidget(
-                      attributions: [
-                        TextSourceAttribution(
-                          '© OpenStreetMap contributors',
-                          onTap: () {
-                            _openOsmCopyright();
-                          },
-                        ),
-                      ],
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    Text(
+                      '${_lat.toStringAsFixed(5)}, ${_lng.toStringAsFixed(5)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontFamily: 'monospace',
+                        color: textSecondary,
+                      ),
                     ),
                   ],
                 ),

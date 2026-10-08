@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme_colors.dart';
+import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/company_model.dart';
 import '../../../data/models/order_model.dart';
 import '../../../data/models/user_model.dart';
@@ -19,8 +21,10 @@ import '../../widgets/crm_card.dart';
 import '../../widgets/crm_text_field.dart';
 import '../../widgets/error_widget.dart' as app_widgets;
 import '../../widgets/loading_widget.dart';
+import '../../widgets/ops/ops.dart';
 import '../../widgets/status_badge.dart';
 import 'sale_detail_page.dart';
+import '../../../core/theme/app_page_transitions.dart';
 
 const _kOrderStatusKeys = <String>[
   '',
@@ -90,17 +94,18 @@ List<String> _keysWithUnknown(List<String> base, String current) {
 
 /// Matches funnel status pill accents on [SaleDetailPage] (`_buildStatusButton`).
 Color _orderStatusChipAccent(ColorScheme cs, String key) {
+  final dark = cs.brightness == Brightness.dark;
   switch (key) {
     case '':
       return cs.outline;
     case 'pending':
-      return cs.secondary;
+      return StatusInk.foreground(dark, StatusTone.warn);
     case 'completed':
-      return cs.tertiary;
+      return StatusInk.foreground(dark, StatusTone.good);
     case 'open':
     case 'in_progress':
     default:
-      return cs.primary;
+      return StatusInk.foreground(dark, StatusTone.active);
   }
 }
 
@@ -561,11 +566,11 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
       floatingLabelBehavior: FloatingLabelBehavior.always,
       suffixIcon: suffixIcon,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         borderSide: BorderSide(color: b),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         borderSide: BorderSide(color: b),
       ),
     );
@@ -581,12 +586,9 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
   }) {
     final cs = Theme.of(context).colorScheme;
     Color onAccent(Color bg) {
-      final k = bg.toARGB32();
-      if (k == cs.primary.toARGB32()) return cs.onPrimary;
-      if (k == cs.secondary.toARGB32()) return cs.onSecondary;
-      if (k == cs.tertiary.toARGB32()) return cs.onTertiary;
-      if (k == cs.outline.toARGB32()) return cs.onSurface;
-      return cs.onPrimary;
+      return bg.computeLuminance() > 0.45
+          ? const Color(0xFF1C1814)
+          : Colors.white;
     }
 
     return Container(
@@ -636,43 +638,51 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final textTertiary = AppThemeColors.textTertiaryColor(context);
     final primary = Theme.of(context).colorScheme.primary;
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
     final usersState = ref.watch(usersProvider);
     final users = usersState.users;
 
-    return Scaffold(
-      backgroundColor: AppThemeColors.backgroundColor(context),
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Order details',
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
-        actions: [
-          if (_order != null && !_loading && _error == null) ...[
-            if (_dirty)
-              TextButton(
-                onPressed: _saving ? null : _save,
-                child: _saving
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      )
-                    : const Text('Save'),
-              ),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Icons.refresh),
-              onPressed: _loading ? null : () => _load(silent: true),
+    Widget? heroTrailing;
+    if (_order != null && !_loading && _error == null) {
+      heroTrailing = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_dirty)
+            TextButton(
+              onPressed: _saving ? null : _save,
+              style: TextButton.styleFrom(foregroundColor: onHero),
+              child: _saving
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: onHero,
+                      ),
+                    )
+                  : const Text('Save'),
             ),
-          ],
+          IconButton(
+            tooltip: 'Refresh',
+            icon: Icon(Icons.refresh, color: onHero),
+            onPressed: _loading ? null : () => _load(silent: true),
+          ),
         ],
+      );
+    }
+
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.sales,
+      title: _order?.company?.name ?? 'Order details',
+      subtitle: _order == null
+          ? null
+          : '${_statusKey.isEmpty ? 'No status' : _labelOrderStatus(_statusKey)} · ${_order!.formattedRevenue}',
+      heroLeading: IconButton(
+        tooltip: 'Back',
+        icon: Icon(Icons.arrow_back, color: onHero),
+        onPressed: () => Navigator.pop(context),
       ),
+      heroTrailing: heroTrailing,
       body: _loading
           ? const LoadingWidget()
           : _error != null
@@ -684,60 +694,6 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
                       child: ListView(
                         padding: AppThemeColors.pagePaddingAll,
                         children: [
-                          CRMCard(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _order!.company?.name ?? 'Order',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600,
-                                    color: textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  _order!.orderDetails?.trim().isNotEmpty == true
-                                      ? _order!.orderDetails!
-                                      : '—',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: textSecondary,
-                                    height: 1.35,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Row(
-                                  children: [
-                                    if (_statusKey.isNotEmpty)
-                                      StatusBadge(
-                                        status: _statusKey,
-                                        type: 'sale',
-                                      )
-                                    else
-                                      Text(
-                                        'No status',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: textTertiary,
-                                        ),
-                                      ),
-                                    const Spacer(),
-                                    Text(
-                                      _order!.formattedRevenue,
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                        color: primary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 12),
                           CRMCard(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -784,6 +740,189 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
                           ),
                           const SizedBox(height: 12),
                           CRMCard(
+                            child: Builder(
+                              builder: (context) {
+                                final cs = Theme.of(context).colorScheme;
+                                final statusKeys = _keysWithUnknown(
+                                  _kOrderStatusKeys,
+                                  _statusKey,
+                                );
+                                final nextKeys = _keysWithUnknown(
+                                  _kNextActionKeys,
+                                  _nextActionKey,
+                                );
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'Workflow',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            color: textPrimary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      'Status',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w500,
+                                            color: cs.onSurfaceVariant,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: statusKeys.map((k) {
+                                        final label = k.isEmpty
+                                            ? _labelOrderStatus(k)
+                                            : (_kOrderStatusKeys.contains(k)
+                                                ? _labelOrderStatus(k)
+                                                : _titleCaseSnake(k));
+                                        final accent =
+                                            _orderStatusChipAccent(cs, k);
+                                        return _workflowPill(
+                                          label: label,
+                                          selected: _statusKey == k,
+                                          accent: accent,
+                                          textPrimary: textPrimary,
+                                          onTap: () =>
+                                              setState(() => _statusKey = k),
+                                        );
+                                      }).toList(),
+                                    ),
+                                    const SizedBox(height: 20),
+                                    Text(
+                                      'Next to do',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w500,
+                                            color: cs.onSurfaceVariant,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: nextKeys.map((k) {
+                                        final label = k.isEmpty
+                                            ? _labelNextAction(k)
+                                            : (_kNextActionKeys.contains(k)
+                                                ? _labelNextAction(k)
+                                                : _titleCaseSnake(k));
+                                        final accent =
+                                            _nextToDoChipAccent(cs, k);
+                                        return _workflowPill(
+                                          label: label,
+                                          selected: _nextActionKey == k,
+                                          accent: accent,
+                                          textPrimary: textPrimary,
+                                          onTap: () => setState(
+                                            () => _nextActionKey = k,
+                                          ),
+                                        );
+                                      }).toList(),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Material(
+                                      color: Colors.transparent,
+                                      child: InkWell(
+                                        onTap: _pickNextActionDue,
+                                        borderRadius: BorderRadius.circular(AppRadius.md),
+                                        child: InputDecorator(
+                                          decoration:
+                                              _outlineFieldDecoration(
+                                            context,
+                                            label: 'Next to do due date',
+                                            suffixIcon: Icon(
+                                              Icons.calendar_month_rounded,
+                                              color: primary,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            _nextActionDate != null
+                                                ? _formatYmd(_nextActionDate!)
+                                                : 'Select date',
+                                            style: TextStyle(
+                                              fontSize: 16,
+                                              color: _nextActionDate != null
+                                                  ? textPrimary
+                                                  : textSecondary,
+                                              fontWeight:
+                                                  _nextActionDate != null
+                                                      ? FontWeight.w500
+                                                      : FontWeight.normal,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          CRMCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'People',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                if (_order!.createdByUser != null) ...[
+                                  _row(
+                                    textSecondary,
+                                    textPrimary,
+                                    'Assign by',
+                                    _order!.createdByUser!.name,
+                                  ),
+                                  const SizedBox(height: 8),
+                                ],
+                                Builder(
+                                  builder: (context) {
+                                    final fwdItems = _forwardDropdownItems(users);
+                                    final fwdVal = fwdItems
+                                            .any((e) => e.value == _forwardedToId)
+                                        ? _forwardedToId
+                                        : '';
+                                    return InputDecorator(
+                                      decoration: _outlineFieldDecoration(
+                                        context,
+                                        label: 'Forwarded to',
+                                      ),
+                                      child: DropdownButtonHideUnderline(
+                                        child: DropdownButton<String>(
+                                          isExpanded: true,
+                                          value: fwdVal,
+                                          items: fwdItems,
+                                          onChanged: (v) => setState(
+                                                () => _forwardedToId =
+                                                    (v ?? '').trim(),
+                                              ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                          CRMCard(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -804,7 +943,7 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
                                           padding: const EdgeInsets.only(bottom: 6),
                                           child: InkWell(
                                             onTap: () => _openAttachment(a),
-                                            borderRadius: BorderRadius.circular(8),
+                                            borderRadius: BorderRadius.circular(AppRadius.md),
                                             child: Padding(
                                               padding: const EdgeInsets.symmetric(
                                                 vertical: 4,
@@ -907,197 +1046,13 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
                             ),
                           ),
                           const SizedBox(height: 12),
-                          CRMCard(
-                            child: Builder(
-                              builder: (context) {
-                                final cs = Theme.of(context).colorScheme;
-                                final statusKeys = _keysWithUnknown(
-                                  _kOrderStatusKeys,
-                                  _statusKey,
-                                );
-                                final nextKeys = _keysWithUnknown(
-                                  _kNextActionKeys,
-                                  _nextActionKey,
-                                );
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Text(
-                                      'Workflow',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                            color: textPrimary,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Text(
-                                      'Status',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w500,
-                                            color: cs.onSurfaceVariant,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 8,
-                                      children: statusKeys.map((k) {
-                                        final label = k.isEmpty
-                                            ? _labelOrderStatus(k)
-                                            : (_kOrderStatusKeys.contains(k)
-                                                ? _labelOrderStatus(k)
-                                                : _titleCaseSnake(k));
-                                        final accent =
-                                            _orderStatusChipAccent(cs, k);
-                                        return _workflowPill(
-                                          label: label,
-                                          selected: _statusKey == k,
-                                          accent: accent,
-                                          textPrimary: textPrimary,
-                                          onTap: () =>
-                                              setState(() => _statusKey = k),
-                                        );
-                                      }).toList(),
-                                    ),
-                                    const SizedBox(height: 20),
-                                    Text(
-                                      'Next to do',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w500,
-                                            color: cs.onSurfaceVariant,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 8,
-                                      children: nextKeys.map((k) {
-                                        final label = k.isEmpty
-                                            ? _labelNextAction(k)
-                                            : (_kNextActionKeys.contains(k)
-                                                ? _labelNextAction(k)
-                                                : _titleCaseSnake(k));
-                                        final accent =
-                                            _nextToDoChipAccent(cs, k);
-                                        return _workflowPill(
-                                          label: label,
-                                          selected: _nextActionKey == k,
-                                          accent: accent,
-                                          textPrimary: textPrimary,
-                                          onTap: () => setState(
-                                            () => _nextActionKey = k,
-                                          ),
-                                        );
-                                      }).toList(),
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Material(
-                                      color: Colors.transparent,
-                                      child: InkWell(
-                                        onTap: _pickNextActionDue,
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: InputDecorator(
-                                          decoration:
-                                              _outlineFieldDecoration(
-                                            context,
-                                            label: 'Next to do due date',
-                                            suffixIcon: Icon(
-                                              Icons.calendar_month_rounded,
-                                              color: primary,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            _nextActionDate != null
-                                                ? _formatYmd(_nextActionDate!)
-                                                : 'Select date',
-                                            style: TextStyle(
-                                              fontSize: 16,
-                                              color: _nextActionDate != null
-                                                  ? textPrimary
-                                                  : textSecondary,
-                                              fontWeight:
-                                                  _nextActionDate != null
-                                                      ? FontWeight.w500
-                                                      : FontWeight.normal,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          CRMCard(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  'People',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                if (_order!.createdByUser != null) ...[
-                                  _row(
-                                    textSecondary,
-                                    textPrimary,
-                                    'Assign by',
-                                    _order!.createdByUser!.name,
-                                  ),
-                                  const SizedBox(height: 8),
-                                ],
-                                Builder(
-                                  builder: (context) {
-                                    final fwdItems = _forwardDropdownItems(users);
-                                    final fwdVal = fwdItems
-                                            .any((e) => e.value == _forwardedToId)
-                                        ? _forwardedToId
-                                        : '';
-                                    return InputDecorator(
-                                      decoration: _outlineFieldDecoration(
-                                        context,
-                                        label: 'Forwarded to',
-                                      ),
-                                      child: DropdownButtonHideUnderline(
-                                        child: DropdownButton<String>(
-                                          isExpanded: true,
-                                          value: fwdVal,
-                                          items: fwdItems,
-                                          onChanged: (v) => setState(
-                                                () => _forwardedToId =
-                                                    (v ?? '').trim(),
-                                              ),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
                           if (_order!.salesId != null &&
                               _order!.salesId!.isNotEmpty) ...[
-                            const SizedBox(height: 12),
                             CRMCard(
                               onTap: () {
                                 Navigator.push<void>(
                                   context,
-                                  MaterialPageRoute<void>(
+                                  AppPageRoute<void>(
                                     builder: (context) => SaleDetailPage(
                                       saleId: _order!.salesId!,
                                     ),

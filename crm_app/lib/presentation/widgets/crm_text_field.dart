@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../../core/theme/module_atmosphere.dart';
 import '../../core/theme/theme_extensions.dart';
+import 'crm_card.dart';
 
 class CRMTextField extends StatelessWidget {
   final String label;
@@ -47,11 +49,26 @@ class CRMTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.colors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final kind = ModuleScope.of(context);
+    final onCard = kind != ModuleKind.utility;
+    final fill = onCard
+        ? ModuleCardFace.fieldFill(kind, dark)
+        : (dark
+            ? Colors.white.withValues(alpha: 0.18)
+            : Colors.white.withValues(alpha: 0.8));
+    final ink = onCard ? ModuleCardFace.title(dark) : null;
+    final muted = onCard ? ModuleCardFace.subtitle(dark) : null;
+    final edge = onCard ? ModuleCardFace.edge(kind, dark) : null;
+    final mark = onCard ? ModuleCardFace.mark(kind, dark) : cs.primary;
     final singleLine = maxLines == 1;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: AppTypography.label(context)),
+        Text(
+          label,
+          style: AppTypography.label(context)?.copyWith(color: muted),
+        ),
         const SizedBox(height: AppSpacing.sm),
         TextFormField(
           controller: controller,
@@ -69,14 +86,21 @@ class CRMTextField extends StatelessWidget {
           autofillHints: disableAutofill ? const [] : null,
           enableSuggestions: !disableAutofill,
           autocorrect: !disableAutofill,
-          style: AppTypography.input(context),
-          cursorColor: cs.primary,
+          style: AppTypography.input(context)?.copyWith(color: ink),
+          cursorColor: mark,
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+          scrollPadding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+          ),
           decoration: InputDecoration(
             hintText: hint,
+            hintStyle: muted == null
+                ? null
+                : TextStyle(color: muted.withValues(alpha: 0.8)),
             prefixIcon: prefixIcon,
             suffixIcon: suffixIcon,
             filled: true,
-            fillColor: cs.surfaceContainerHighest,
+            fillColor: fill,
             constraints: singleLine
                 ? const BoxConstraints(minHeight: AppSizes.textFieldHeight)
                 : null,
@@ -87,18 +111,18 @@ class CRMTextField extends StatelessWidget {
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.md),
               borderSide: BorderSide(
-                color: cs.outlineVariant.withValues(alpha: 0.65),
+                color: edge ?? cs.outlineVariant.withValues(alpha: 0.65),
               ),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.md),
               borderSide: BorderSide(
-                color: cs.outlineVariant.withValues(alpha: 0.55),
+                color: edge ?? cs.outlineVariant.withValues(alpha: 0.55),
               ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: BorderSide(color: cs.primary, width: 2),
+              borderSide: BorderSide(color: mark, width: 1.5),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.md),

@@ -46,10 +46,10 @@ class Expense {
   factory Expense.fromJson(Map<String, dynamic> json) {
     return Expense(
       id: json['id']?.toString() ?? '',
-      companyId: json['companyId']?.toString(),
-      company: json['company'] != null
-          ? Company.fromJson(json['company'])
-          : null,
+      companyId: json['companyId']?.toString() ??
+          json['company_id']?.toString() ??
+          _companyIdFrom(json['company']),
+      company: _companyFromExpenseJson(json),
       date: json['date'] != null
           ? DateTime.tryParse(json['date'].toString())
           : null,
@@ -130,6 +130,43 @@ String? _nonEmptyString(dynamic value) {
   if (value == null) return null;
   final s = value.toString().trim();
   return s.isEmpty ? null : s;
+}
+
+String? _companyIdFrom(dynamic raw) {
+  if (raw is! Map) return null;
+  return raw['id']?.toString() ?? raw['_id']?.toString();
+}
+
+/// The API sends `companyName` on each expense. A nested `company` object is optional.
+Company? _companyFromExpenseJson(Map<String, dynamic> json) {
+  final flat = _nonEmptyString(json['companyName']) ??
+      _nonEmptyString(json['company_name']);
+  final raw = json['company'];
+  final id = json['companyId']?.toString() ??
+      json['company_id']?.toString() ??
+      _companyIdFrom(raw) ??
+      '';
+  if (raw is Map) {
+    final parsed = Company.fromJson(Map<String, dynamic>.from(raw));
+    final name = parsed.name.trim().isNotEmpty ? parsed.name.trim() : flat;
+    if (name == null || name.isEmpty) return null;
+    if (parsed.name.trim() == name && parsed.id.isNotEmpty) return parsed;
+    return Company(
+      id: parsed.id.isNotEmpty ? parsed.id : id,
+      name: name,
+      location: parsed.location,
+      country: parsed.country,
+      kamUserId: parsed.kamUserId,
+      kamUser: parsed.kamUser,
+      currencyId: parsed.currencyId,
+      currency: parsed.currency,
+      createdAt: parsed.createdAt,
+      updatedAt: parsed.updatedAt,
+    );
+  }
+  final named = flat ?? (raw is String ? _nonEmptyString(raw) : null);
+  if (named == null) return null;
+  return Company(id: id, name: named);
 }
 
 class ExpensePurpose {

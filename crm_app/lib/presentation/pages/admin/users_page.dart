@@ -1,55 +1,62 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme_colors.dart';
-import '../../../core/theme/design_tokens.dart';
 import '../../../data/repositories/user_repository.dart';
 import '../../../data/models/user_model.dart';
 import '../../providers/shift_provider.dart';
-import '../../widgets/crm_card.dart';
 import '../../widgets/avatar_widget.dart';
-import '../../widgets/app_semantic_pill.dart';
 import '../../widgets/list_page_state.dart';
+import '../../widgets/ops/ops.dart';
 
 final usersProvider = FutureProvider<List<User>>((ref) async {
   final repository = ref.watch(userRepositoryProvider);
   return repository.getUsers();
 });
 
-class UsersPage extends ConsumerWidget {
+class UsersPage extends ConsumerStatefulWidget {
   const UsersPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<UsersPage> createState() => _UsersPageState();
+}
+
+class _UsersPageState extends ConsumerState<UsersPage> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final usersAsync = ref.watch(usersProvider);
-    final shiftLines = ref.watch(userShiftTimingsProvider).maybeWhen(
+    final query = _search.text.trim().toLowerCase();
+    final shiftTimings = ref.watch(userShiftTimingsProvider);
+    final shiftLines = shiftTimings.maybeWhen(
           data: (list) => {
             for (final r in list) r.user.id: r.timingLine,
           },
           orElse: () => <String, String>{},
         );
 
-    final bgColor = AppThemeColors.backgroundColor(context);
     final surfaceColor = AppThemeColors.surfaceColor(context);
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final textTertiary = AppThemeColors.textTertiaryColor(context);
     final cs = Theme.of(context).colorScheme;
     final primaryColor = cs.primary;
     final accentColor = cs.tertiary;
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Users',
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: () {
-              _showCreateUserDialog(context);
-            },
-          ),
-        ],
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.admin,
+      title: 'Users',
+      subtitle: 'Team members',
+      heroTrailing: OpsModuleScaffold.heroIconButton(
+        context: context,
+        icon: Icons.add,
+        tooltip: 'Add user',
+        onPressed: () => _showCreateUserDialog(context),
       ),
       body: usersAsync.when(
         loading: () => ListPageState(
@@ -79,18 +86,52 @@ class UsersPage extends ConsumerWidget {
           content: const SizedBox.shrink(),
         ),
         data: (users) {
-          return ListPageState(
+          final visible = query.isEmpty
+              ? users
+              : users
+                  .where((user) => user.name.toLowerCase().contains(query))
+                  .toList();
+          return Column(
+            children: [
+              if (users.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: TextField(
+                    controller: _search,
+                    textInputAction: TextInputAction.search,
+                    decoration: const InputDecoration(
+                      hintText: 'Search by name',
+                      prefixIcon: Icon(Icons.search),
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+              Expanded(
+                child: ListPageState(
             isLoading: false,
             error: null,
             isEmpty: users.isEmpty,
             onRetry: () {
-            ref.invalidate(usersProvider);
-            ref.invalidate(userShiftTimingsProvider);
-          },
+              ref.invalidate(usersProvider);
+              ref.invalidate(userShiftTimingsProvider);
+            },
             emptyTitle: 'No users found',
             emptySubtitle: 'Add your first user',
             emptyIcon: Icons.people_outline,
-            content: RefreshIndicator(
+            content: visible.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: const [
+                      SizedBox(height: 48),
+                      OpsEmptyState(
+                        title: 'No matching people',
+                        subtitle: 'Try a different name',
+                        icon: Icons.person_search_outlined,
+                      ),
+                    ],
+                  )
+                : RefreshIndicator(
               onRefresh: () async {
                 ref.invalidate(usersProvider);
                 ref.invalidate(userShiftTimingsProvider);
@@ -99,80 +140,37 @@ class UsersPage extends ConsumerWidget {
               },
               child: ListView.builder(
                 padding: AppThemeColors.listPagePadding,
-                itemCount: users.length,
+                itemCount: visible.length,
                 itemBuilder: (context, index) {
-                  final user = users[index];
-                  return Padding(
-                    padding: AppThemeColors.cardListItemMargin,
-                    child: CRMCard(
-                      onTap: () {
-                        _showUserDetailsDialog(
-                          context,
-                          user,
-                          textPrimary,
-                          textSecondary,
-                          surfaceColor,
-                          primaryColor,
-                          accentColor,
-                          shiftLines[user.id],
-                        );
-                      },
-                      child: Row(
-                        children: [
-                          AvatarWidget(name: user.name, size: 50),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  user.name,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    color: textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  user.email,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: textSecondary,
-                                  ),
-                                ),
-                                if (shiftLines[user.id] != null) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    shiftLines[user.id]!,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: textTertiary,
-                                    ),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                                if (user.role != null) ...[
-                                  const SizedBox(height: 4),
-                                  AppSemanticPill(
-                                    label: user.role!,
-                                    tone: user.role == 'admin'
-                                        ? AppSemanticTone.warning
-                                        : AppSemanticTone.info,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          Icon(Icons.chevron_right, color: textTertiary),
-                        ],
-                      ),
-                    ),
+                  final user = visible[index];
+                  final shiftLabel = !shiftTimings.hasValue
+                      ? 'Loading shift…'
+                      : (shiftLines[user.id] ?? 'No shift assigned');
+                  final role = user.role ?? 'user';
+                  return OpsListCard(
+                    staggerIndex: index,
+                    title: user.name,
+                    subtitle: '$role · $shiftLabel',
+                    leading: AvatarWidget(name: user.name, size: 36),
+                    onTap: () {
+                      _showUserDetailsDialog(
+                        context,
+                        user,
+                        textPrimary,
+                        textSecondary,
+                        surfaceColor,
+                        primaryColor,
+                        accentColor,
+                        shiftLines[user.id],
+                      );
+                    },
                   );
                 },
               ),
             ),
+          ),
+              ),
+            ],
           );
         },
       ),
@@ -199,21 +197,26 @@ class UsersPage extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildDetailRow('Email', user.email, textPrimary, textSecondary),
-            if (user.phone != null)
-              _buildDetailRow('Phone', user.phone!, textPrimary, textSecondary),
+            _buildDetailRow(
+              'Phone',
+              (user.phone ?? '').trim().isEmpty ? '—' : user.phone!.trim(),
+              textPrimary,
+              textSecondary,
+            ),
             _buildDetailRow(
               'Role',
               user.role ?? 'user',
               textPrimary,
               textSecondary,
             ),
-            if (shiftTimingLine != null && shiftTimingLine.isNotEmpty)
-              _buildDetailRow(
-                'Shift',
-                shiftTimingLine,
-                textPrimary,
-                textSecondary,
-              ),
+            _buildDetailRow(
+              'Shift',
+              (shiftTimingLine == null || shiftTimingLine.trim().isEmpty)
+                  ? 'No shift assigned'
+                  : shiftTimingLine,
+              textPrimary,
+              textSecondary,
+            ),
           ],
         ),
         actions: [

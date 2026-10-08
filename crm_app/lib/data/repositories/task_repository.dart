@@ -142,6 +142,16 @@ class TaskRepository {
     return Task.fromJson(_asTaskMap(response.data));
   }
 
+  Future<void> createTaskReminder({
+    required String taskId,
+    required DateTime remindAt,
+  }) async {
+    await _apiClient.post(
+      '${AppConstants.tasks}/$taskId/reminder',
+      data: {'remindAt': remindAt.toIso8601String()},
+    );
+  }
+
   Future<Task> updateTask({
     required String id,
     String? title,

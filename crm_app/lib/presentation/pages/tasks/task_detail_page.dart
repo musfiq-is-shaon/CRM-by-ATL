@@ -1,9 +1,9 @@
 import 'package:confetti/confetti.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/task_model.dart';
@@ -12,13 +12,15 @@ import '../../../data/repositories/user_repository.dart';
 import '../../providers/task_provider.dart';
 import '../../providers/company_provider.dart';
 import '../../../core/constants/rbac_page_keys.dart';
+import '../../../core/theme/app_page_transitions.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/rbac_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../providers/currency_provider.dart';
 import '../../widgets/crm_card.dart';
-import '../../widgets/status_badge.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/status_badge.dart';
+import '../../widgets/ops/ops.dart';
 import '../../widgets/searchable_dropdown.dart';
 import '../../widgets/create_company_dialog.dart';
 import '../../widgets/celebration_shell.dart';
@@ -67,10 +69,10 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         .firstOrNull;
     final isAdmin = ref.watch(rbacModuleAdminProvider(RbacPageKey.tasks));
 
-    final bgColor = AppThemeColors.backgroundColor(context);
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final primaryColor = Theme.of(context).colorScheme.primary;
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
 
     return CelebrationShell(
       celebrating: _celebrating,
@@ -78,30 +80,34 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
       title: 'Task complete!',
       message: 'Nice work — this task is done.',
       icon: Icons.task_alt_rounded,
-      child: Scaffold(
-        backgroundColor: bgColor,
-        appBar: AppThemeColors.appBarTitle(
-          context,
-          'Task Details',
-          leading: IconButton(
-            tooltip: 'Back',
-            icon: const Icon(Icons.arrow_back),
-            onPressed: _celebrating
-                ? null
-                : () {
-                    FocusManager.instance.primaryFocus?.unfocus();
-                    Navigator.pop(context);
-                  },
-          ),
-          actions: [
+      child: OpsModuleScaffold(
+      atmosphere: ModuleKind.tasks,
+        title: task?.title ?? 'Task',
+        subtitle: () {
+          final company = task?.company?.name.trim() ?? '';
+          return company.isEmpty ? null : company;
+        }(),
+        heroLeading: IconButton(
+          tooltip: 'Back',
+          icon: Icon(Icons.arrow_back, color: onHero),
+          onPressed: _celebrating
+              ? null
+              : () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  Navigator.pop(context);
+                },
+        ),
+        heroTrailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             if (isAdmin)
               IconButton(
                 tooltip: 'Edit task',
-                icon: const Icon(Icons.edit_outlined),
+                icon: Icon(Icons.edit_outlined, color: onHero),
                 onPressed: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
+                    AppPageRoute(
                       builder: (context) => TaskFormPage(task: task),
                     ),
                   );
@@ -110,10 +116,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
             if (isAdmin)
               IconButton(
                 tooltip: 'Delete task',
-                icon: Icon(
-                  Icons.delete_outline,
-                  color: Theme.of(context).colorScheme.error,
-                ),
+                icon: Icon(Icons.delete_outline, color: onHero),
                 onPressed: task != null
                     ? () => _showDeleteConfirmation(context, task)
                     : null,
@@ -127,130 +130,16 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Task Info Card
-                    CRMCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  task.title,
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                    color: textPrimary,
-                                  ),
-                                ),
-                              ),
-                              StatusBadge(status: task.status, type: 'task'),
-                            ],
-                          ),
-                          if (task.note != null && task.note!.isNotEmpty) ...[
-                            const SizedBox(height: AppSpacing.md),
-                            Text(
-                              task.note!,
-                              style: TextStyle(
-                                color: textSecondary,
-                                height: 1.5,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: AppSpacing.md),
-                          Divider(color: textSecondary.withValues(alpha: 0.3)),
-                          const SizedBox(height: AppSpacing.md),
-                          _buildInfoRow(
-                            'Company',
-                            task.company?.name ?? 'N/A',
-                            textPrimary,
-                            textSecondary,
-                          ),
-                          _buildInfoRow(
-                            'Due Date',
-                            task.dueDatetime != null
-                                ? '${task.dueDatetime!.year}-${task.dueDatetime!.month.toString().padLeft(2, '0')}-${task.dueDatetime!.day.toString().padLeft(2, '0')}'
-                                : 'N/A',
-                            textPrimary,
-                            textSecondary,
-                          ),
-                          _buildInfoRow(
-                            'Assigned To',
-                            task.assignToUser?.name ?? 'N/A',
-                            textPrimary,
-                            textSecondary,
-                          ),
-                          _buildInfoRow(
-                            'Assigned By',
-                            task.assignByUser?.name ?? 'N/A',
-                            textPrimary,
-                            textSecondary,
-                          ),
-                        ],
-                      ),
+                    _buildSummary(
+                      context,
+                      task,
+                      isAdmin,
+                      textPrimary,
+                      textSecondary,
                     ),
                     const SizedBox(height: AppSpacing.lg),
-
-                    // Status Actions
-                    Text(
-                      'Change Status',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: textPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (task.status == 'completed' && !isAdmin) ...[
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        'Only an admin can change status after a task is completed.',
-                        style: TextStyle(
-                          color: textSecondary,
-                          fontSize: 13,
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
+                    _sectionLabel(context, 'Activity', textSecondary),
                     const SizedBox(height: AppSpacing.sm),
-                    Wrap(
-                      spacing: AppSpacing.xs,
-                      runSpacing: AppSpacing.xs,
-                      children: [
-                        _buildStatusButton(
-                          context,
-                          task,
-                          'pending',
-                          primaryColor,
-                          textPrimary,
-                          isAdmin,
-                        ),
-                        _buildStatusButton(
-                          context,
-                          task,
-                          'in_progress',
-                          primaryColor,
-                          textPrimary,
-                          isAdmin,
-                        ),
-                        _buildStatusButton(
-                          context,
-                          task,
-                          'completed',
-                          primaryColor,
-                          textPrimary,
-                          isAdmin,
-                        ),
-                        _buildStatusButton(
-                          context,
-                          task,
-                          'cancelled',
-                          primaryColor,
-                          textPrimary,
-                          isAdmin,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
                     _buildActivityLogSection(
                       context,
                       task,
@@ -258,9 +147,121 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
                       textSecondary,
                       primaryColor,
                     ),
+                    const SizedBox(height: AppSpacing.lg),
                   ],
                 ),
               ),
+      ),
+    );
+  }
+
+  Widget _sectionLabel(BuildContext context, String label, Color muted) {
+    return Text(
+      label.toUpperCase(),
+      style: TextStyle(
+        color: muted,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 1.1,
+      ),
+    );
+  }
+
+  Widget _buildSummary(
+    BuildContext context,
+    Task task,
+    bool isAdmin,
+    Color textPrimary,
+    Color textSecondary,
+  ) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final company = task.company?.name.trim() ?? '';
+    final assignee = task.assignToUser?.name.trim() ?? '';
+    final assignBy = task.assignByUser?.name.trim() ?? '';
+    final due = task.dueDatetime?.toLocal();
+    final created = task.createdAt?.toLocal();
+    final dateFormat = DateFormat('MMM d, yyyy');
+    final remaining = task.remainingLabel;
+    final lateInk = StatusInk.foreground(dark, StatusTone.bad);
+    final note = task.note?.trim() ?? '';
+    final dueValue = due == null
+        ? 'None'
+        : [
+            dateFormat.format(due),
+            ?remaining,
+          ].join('  ·  ');
+
+    return CRMCard(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final status in const [
+                'pending',
+                'in_progress',
+                'completed',
+                'cancelled',
+              ])
+                _buildStatusButton(
+                  context,
+                  task,
+                  status,
+                  textPrimary,
+                  isAdmin,
+                ),
+            ],
+          ),
+          if (task.status == 'completed' && !isAdmin) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Only an admin can change status after a task is completed.',
+              style: TextStyle(color: textSecondary, fontSize: 12, height: 1.35),
+            ),
+          ],
+          const SizedBox(height: 14),
+          _FactLine(
+            icon: Icons.calendar_today_outlined,
+            label: 'Due',
+            value: dueValue,
+            valueColor: task.isOverdue ? lateInk : null,
+          ),
+          _FactLine(
+            icon: Icons.apartment_rounded,
+            label: 'Company',
+            value: company.isEmpty ? 'None' : company,
+          ),
+          _FactLine(
+            icon: Icons.person_outline_rounded,
+            label: 'Assign to',
+            value: assignee.isEmpty ? 'None' : assignee,
+          ),
+          _FactLine(
+            icon: Icons.badge_outlined,
+            label: 'Assign by',
+            value: assignBy.isEmpty ? 'None' : assignBy,
+          ),
+          _FactLine(
+            icon: Icons.history_rounded,
+            label: 'Created',
+            value: created == null ? 'None' : dateFormat.format(created),
+          ),
+          const SizedBox(height: 6),
+          Divider(height: 1, color: ModuleCardFace.edge(ModuleKind.tasks, dark)),
+          const SizedBox(height: 12),
+          Text(
+            note.isEmpty ? 'No description.' : note,
+            style: TextStyle(
+              color: note.isEmpty ? textSecondary : textPrimary,
+              fontSize: 14,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
       ),
     );
   }
@@ -278,21 +279,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
       for (final u in usersState.users)
         if (u.id.trim().isNotEmpty) u.id: u.name,
     };
-    final surface = AppThemeColors.surfaceColor(context);
-    final cs = Theme.of(context).colorScheme;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Activity log',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            color: textPrimary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        logsAsync.when(
+    return logsAsync.when(
           loading: () => const ShimmerCard(height: 120),
           error: (e, _) => CRMCard(
             child: Row(
@@ -334,16 +321,12 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
               textPrimary: textPrimary,
               textSecondary: textSecondary,
               primaryColor: primaryColor,
-              surface: surface,
-              outlineVariant: cs.outlineVariant,
             );
           },
-        ),
-      ],
     );
   }
 
-  static final _activityWhenFormat = DateFormat('MMM d, yyyy, h:mm a', 'en_US');
+  static final _activityWhenFormat = DateFormat('MMM d, h:mm a', 'en_US');
 
   TaskLog? _oldestActivityLog(List<TaskLog> logs) {
     TaskLog? best;
@@ -384,33 +367,17 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     required Color textPrimary,
     required Color textSecondary,
     required Color primaryColor,
-    required Color surface,
-    required Color outlineVariant,
   }) {
     final creationRef = _oldestActivityLog(logs) ?? logs.last;
     final creationId = creationRef.id;
     final statusBefore = _taskStatusBeforeEachLog(logs);
-    final lineColor = outlineVariant.withValues(alpha: 0.55);
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned(
-          left: 10,
-          top: 14,
-          bottom: 14,
-          child: IgnorePointer(child: Container(width: 2, color: lineColor)),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(left: 2),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: List.generate(logs.length, (index) {
-              final log = logs[index];
-              final isLast = index == logs.length - 1;
-              return Padding(
-                padding: EdgeInsets.only(bottom: isLast ? 0 : 22),
-                child: _buildActivityTimelineRow(
+    return CRMCard(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: Column(
+        children: List.generate(logs.length, (index) {
+          final log = logs[index];
+          return _buildActivityTimelineRow(
                   context,
                   log: log,
                   index: index,
@@ -422,13 +389,9 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
                   textPrimary: textPrimary,
                   textSecondary: textSecondary,
                   primaryColor: primaryColor,
-                  surface: surface,
-                ),
-              );
-            }),
-          ),
-        ),
-      ],
+          );
+        }),
+      ),
     );
   }
 
@@ -444,7 +407,6 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     required Color textPrimary,
     required Color textSecondary,
     required Color primaryColor,
-    required Color surface,
   }) {
     var rawNext = log.status?.trim();
     if ((rawNext == null || rawNext.isEmpty) &&
@@ -492,151 +454,62 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         ? _activityWhenFormat.format(when.toLocal())
         : '—';
 
-    final chipBg = Theme.of(context).colorScheme.surfaceContainerHighest;
-    final chipFg = Theme.of(context).colorScheme.onSurfaceVariant;
-    final actionLabel = isCreation
-        ? 'Created'
-        : (hasTransition || hasStatus
-              ? 'Status changed'
-              : ((log.note?.trim().isNotEmpty ?? false)
-                    ? 'Note'
-                    : 'Status changed'));
+    final sentence = isCreation
+        ? '$who created task'
+        : hasTransition
+            ? '$who · ${taskStatusLogLabel(fromNorm)} → ${taskStatusLogLabel(nextNorm)}'
+            : hasStatus && nextNorm != null
+                ? '$who · ${taskStatusLogLabel(nextNorm)}'
+                : '$who updated task';
+    final note = log.note?.trim() ?? '';
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 24,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(
-                  color: primaryColor,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: surface, width: 2),
-                ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: primaryColor,
+                shape: BoxShape.circle,
               ),
             ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                who,
-                style: TextStyle(
-                  color: textPrimary,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  height: 1.25,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: chipBg,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.outline.withValues(alpha: 0.22),
-                  ),
-                ),
-                child: Text(
-                  actionLabel,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  sentence,
                   style: TextStyle(
-                    fontSize: 12,
+                    color: textPrimary,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: chipFg,
+                    height: 1.3,
                   ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Icon(Icons.schedule, size: 16, color: textSecondary),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      whenText,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: textSecondary,
-                        height: 1.3,
-                      ),
+                if (note.isNotEmpty && note != sentence)
+                  Text(
+                    note,
+                    style: TextStyle(
+                      color: textSecondary,
+                      fontSize: 12,
+                      height: 1.35,
                     ),
                   ),
-                ],
-              ),
-              if (hasTransition) ...[
-                const SizedBox(height: 8),
-                _taskStatusArrowLine(fromNorm, nextNorm, textSecondary),
-              ] else if (!isCreation &&
-                  hasStatus &&
-                  nextNorm != null &&
-                  nextNorm.isNotEmpty &&
-                  (fromNorm == null || fromNorm.isEmpty)) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'Status: ${taskStatusLogLabel(nextNorm)}',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: textSecondary,
-                    height: 1.4,
-                  ),
-                ),
               ],
-              if (log.note != null && log.note!.trim().isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  log.note!.trim(),
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: textSecondary,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Single muted line `Pending → Completed` (Unicode arrow U+2192).
-  Widget _taskStatusArrowLine(String from, String to, Color muted) {
-    final f = taskStatusLogLabel(from.trim());
-    final t = taskStatusLogLabel(to.trim());
-    return Text.rich(
-      TextSpan(
-        style: TextStyle(
-          color: muted,
-          fontSize: 15,
-          fontWeight: FontWeight.w400,
-          height: 1.4,
-        ),
-        children: [
-          TextSpan(text: f),
-          TextSpan(
-            text: ' \u2192 ',
-            style: TextStyle(
-              color: muted,
-              fontWeight: FontWeight.w600,
-              fontSize: 15,
             ),
           ),
-          TextSpan(text: t),
+          const SizedBox(width: 8),
+          Text(
+            whenText,
+            style: TextStyle(color: textSecondary, fontSize: 11),
+          ),
         ],
       ),
     );
@@ -654,41 +527,38 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     return 'Unknown user';
   }
 
-  Widget _buildInfoRow(
-    String label,
-    String value,
-    Color textPrimary,
-    Color textSecondary,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: TextStyle(color: textSecondary, fontSize: 14)),
-          Text(
-            value,
-            style: TextStyle(
-              color: textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
+  String _taskStatusLabel(String status) {
+    switch (status) {
+      case 'pending':
+        return 'Pending';
+      case 'in_progress':
+        return 'In progress';
+      case 'completed':
+        return 'Completed';
+      case 'cancelled':
+        return 'Cancelled';
+      default:
+        final words = status.split('_').where((w) => w.isNotEmpty);
+        if (words.isEmpty) return status;
+        return words
+            .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+            .join(' ');
+    }
   }
 
   Widget _buildStatusButton(
     BuildContext context,
     Task task,
     String status,
-    Color primaryColor,
     Color textPrimary,
     bool isAdmin,
   ) {
     final isSelected = task.status == status;
-    final cs = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final mark = ModuleCardFace.mark(ModuleKind.tasks, dark);
+    final onMark = mark.computeLuminance() > 0.45
+        ? const Color(0xFF16141A)
+        : Colors.white;
     final completedLocked = task.status == 'completed' && !isAdmin;
     final isOtherWhileCompleted = completedLocked && status != 'completed';
 
@@ -696,23 +566,15 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
       opacity: isOtherWhileCompleted ? 0.45 : 1,
       child: Container(
         decoration: BoxDecoration(
-          color: isSelected ? primaryColor : cs.surfaceContainerHighest,
+          color: isSelected
+              ? mark
+              : ModuleCardFace.fieldFill(ModuleKind.tasks, dark),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isSelected
-                ? primaryColor
-                : cs.outlineVariant.withValues(alpha: 0.55),
-            width: 1,
+                ? mark
+                : ModuleCardFace.edge(ModuleKind.tasks, dark),
           ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: primaryColor.withValues(alpha: 0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
         ),
         child: Material(
           color: Colors.transparent,
@@ -752,7 +614,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            'Status updated to ${status.replaceAll('_', ' ').toUpperCase()}',
+                            'Status updated to ${_taskStatusLabel(status)}',
                           ),
                           backgroundColor: AppThemeColors.successForeground(context),
                           duration: const Duration(seconds: 2),
@@ -761,12 +623,12 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
                     }
                   },
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               child: Text(
-                status.replaceAll('_', ' ').toUpperCase(),
+                _taskStatusLabel(status),
                 style: TextStyle(
-                  color: isSelected ? cs.onPrimary : textPrimary,
-                  fontWeight: FontWeight.w500,
+                  color: isSelected ? onMark : textPrimary,
+                  fontWeight: FontWeight.w600,
                   fontSize: 13,
                 ),
               ),
@@ -815,6 +677,10 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   }
 }
 
+enum _TaskReminder { off, min15, hour1, day1 }
+
+enum _TaskRepeat { none, daily, weekly, monthly }
+
 class TaskFormPage extends ConsumerStatefulWidget {
   final Task? task;
 
@@ -831,10 +697,10 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
   late TextEditingController _dueDateController;
   String? _selectedCompanyId;
   String? _selectedAssignToUserId;
-  String? _selectedAssignByUserId;
   bool _isLoading = false;
   DateTime? _selectedDueDate;
-  bool _initialized = false;
+  _TaskReminder _reminder = _TaskReminder.off;
+  _TaskRepeat _repeat = _TaskRepeat.none;
 
   @override
   void initState() {
@@ -849,25 +715,25 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
     _selectedDueDate = widget.task?.dueDatetime;
     _selectedCompanyId = widget.task?.companyId;
     _selectedAssignToUserId = widget.task?.assignToUserId;
-    _selectedAssignByUserId = widget.task?.assignByUserId;
 
-    // Load companies and users if not loaded
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(companiesProvider.notifier).loadCompanies();
       ref.read(usersProvider.notifier).loadUsers();
       ref.read(currenciesProvider.notifier).loadCurrencies();
-
-      // For new tasks, set the current user as default "Assigned By"
-      if (widget.task == null && !_initialized) {
-        _initialized = true;
-        final authState = ref.read(authProvider);
-        if (authState.user != null) {
-          setState(() {
-            _selectedAssignByUserId = authState.user!.id;
-          });
-        }
-      }
     });
+  }
+
+  DateTime _remindAt(DateTime due) {
+    switch (_reminder) {
+      case _TaskReminder.min15:
+        return due.subtract(const Duration(minutes: 15));
+      case _TaskReminder.hour1:
+        return due.subtract(const Duration(hours: 1));
+      case _TaskReminder.day1:
+        return due.subtract(const Duration(days: 1));
+      case _TaskReminder.off:
+        return due;
+    }
   }
 
   String _formatDateTime(DateTime dateTime) {
@@ -917,6 +783,46 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
     }
   }
 
+  Future<void> _pickCompany() async {
+    final companies = ref.read(companiesProvider).companies;
+    await showSearchPicker<String>(
+      context: context,
+      title: 'Company',
+      items: companies.map((c) => c.id).toList(),
+      selected: _selectedCompanyId,
+      itemLabel: (id) =>
+          companies.where((c) => c.id == id).firstOrNull?.name ?? '',
+      searchHint: 'Search companies',
+      addLabel: 'Add company',
+      onAdd: () {
+        ref.read(usersProvider.notifier).loadUsers();
+        _showCreateCompanyDialog(context);
+      },
+      onSelected: (value) {
+        if (!mounted || value == null) return;
+        setState(() => _selectedCompanyId = value);
+      },
+    );
+  }
+
+  Future<void> _pickAssignee() async {
+    final users = ref.read(usersProvider).users;
+    await showSearchPicker<User>(
+      context: context,
+      title: 'Assign to',
+      items: users,
+      selected: users.where((u) => u.id == _selectedAssignToUserId).firstOrNull,
+      searchHint: 'Search by name or email',
+      allowClear: true,
+      isSelected: (user) => user.id == _selectedAssignToUserId,
+      itemLabel: (user) => '${user.name} (${user.email})',
+      onSelected: (user) {
+        if (!mounted) return;
+        setState(() => _selectedAssignToUserId = user?.id);
+      },
+    );
+  }
+
   Future<void> _showCreateCompanyDialog(BuildContext context) async {
     final result = await showCreateCompanyDialog(context, ref);
     if (result != null && mounted) {
@@ -930,20 +836,9 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
     setState(() => _isLoading = true);
 
     try {
-      // Get current user ID for assignByUserId if not manually selected
       final authState = ref.read(authProvider);
       final currentUserId = authState.user?.id;
-
-      if (kDebugMode) {
-        debugPrint('=== AUTH DEBUG ===');
-        debugPrint('authState.user: ${authState.user}');
-        debugPrint('authState.user?.id: $currentUserId');
-        debugPrint('authState.user?.name: ${authState.user?.name}');
-        debugPrint('==================');
-      }
-
-      // Use selected Assign By user, or fall back to current user
-      final assignByUserId = _selectedAssignByUserId ?? currentUserId;
+      final assignByUserId = currentUserId ?? widget.task?.assignByUserId;
 
       if (widget.task == null) {
         // Create new task - need companyId and dueDatetime
@@ -963,7 +858,7 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
           return;
         }
 
-        await ref
+        final created = await ref
             .read(tasksProvider.notifier)
             .createTask(
               title: _titleController.text,
@@ -975,16 +870,30 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
               actorUserId: currentUserId,
             );
 
-        if (kDebugMode) {
-          debugPrint('=== TASK CREATE DEBUG ===');
-          debugPrint('Title: ${_titleController.text}');
-          debugPrint('CompanyId: $_selectedCompanyId');
-          debugPrint('DueDatetime: $_selectedDueDate');
-          debugPrint('Note: ${_noteController.text}');
-          debugPrint('assignByUserId: $assignByUserId');
-          debugPrint('assignToUserId: $_selectedAssignToUserId');
-          debugPrint('actorUserId: $currentUserId');
-          debugPrint('===========================');
+        if (!mounted) return;
+        if (created == null) {
+          final err = ref.read(tasksProvider).error ?? 'Could not create the task';
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+          return;
+        }
+
+        if (_reminder != _TaskReminder.off) {
+          try {
+            await ref.read(tasksProvider.notifier).createTaskReminder(
+                  taskId: created.id,
+                  remindAt: _remindAt(_selectedDueDate!),
+                );
+          } catch (_) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Task saved. The reminder could not be set.'),
+                ),
+              );
+              Navigator.pop(context);
+            }
+            return;
+          }
         }
       } else {
         // Update existing task
@@ -1033,222 +942,168 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = AppThemeColors.backgroundColor(context);
-    final surfaceColor = AppThemeColors.surfaceColor(context);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        widget.task == null ? 'New Task' : 'Edit Task',
-        leading: IconButton(
-          tooltip: 'Close',
-          icon: const Icon(Icons.close),
-          onPressed: () {
-            FocusManager.instance.primaryFocus?.unfocus();
-            Navigator.pop(context);
-          },
+    return OpsFormScaffold(
+      atmosphere: ModuleKind.tasks,
+      title: widget.task == null ? 'New Task' : 'Edit Task',
+      subtitle: 'Task details',
+      submitLabel: 'Save',
+      submitLoading: _isLoading,
+      onSubmit: _saveTask,
+      heroLeading: IconButton(
+        tooltip: 'Back',
+        icon: Icon(Icons.arrow_back_rounded, color: onHero),
+        onPressed: () {
+          FocusManager.instance.primaryFocus?.unfocus();
+          Navigator.pop(context);
+        },
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          shrinkWrap: OpsFormSheetScope.isSheet(context),
+          primary: OpsFormSheetScope.isSheet(context) ? false : null,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          children: [
+            OpsComposer(
+              children: [
+                OpsComposerTitle(
+                  controller: _titleController,
+                  hint: 'Task title',
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Title is required';
+                    }
+                    return null;
+                  },
+                ),
+                Consumer(
+                  builder: (context, ref, _) {
+                    final companies = ref.watch(companiesProvider).companies;
+                    final users = ref.watch(usersProvider).users;
+                    final companyName = companies
+                        .where((c) => c.id == _selectedCompanyId)
+                        .firstOrNull
+                        ?.name;
+                    final assignee = users
+                        .where((u) => u.id == _selectedAssignToUserId)
+                        .firstOrNull;
+                    return OpsCapsuleWrap(
+                      children: [
+                        OpsCapsule(
+                          icon: Icons.apartment_rounded,
+                          label: 'Company',
+                          value: companyName ?? 'Choose',
+                          filled: companyName != null,
+                          onTap: _pickCompany,
+                        ),
+                        OpsCapsule(
+                          icon: Icons.event_rounded,
+                          label: 'Due',
+                          value: _selectedDueDate == null
+                              ? 'Choose'
+                              : _formatDateTime(_selectedDueDate!),
+                          filled: _selectedDueDate != null,
+                          onTap: _selectDueDate,
+                        ),
+                        OpsCapsule(
+                          icon: Icons.person_outline_rounded,
+                          label: 'Assign',
+                          value: assignee?.name ?? 'Anyone',
+                          filled: assignee != null,
+                          onTap: _pickAssignee,
+                        ),
+                        OpsMenuCapsule<_TaskReminder>(
+                          icon: Icons.notifications_none_rounded,
+                          label: 'Remind',
+                          value: _reminder,
+                          filled: _reminder != _TaskReminder.off,
+                          onChanged: (v) => setState(() => _reminder = v),
+                          options: const [
+                            OpsMenuOption(value: _TaskReminder.off, label: 'Off'),
+                            OpsMenuOption(value: _TaskReminder.min15, label: '15 min'),
+                            OpsMenuOption(value: _TaskReminder.hour1, label: '1 hour'),
+                            OpsMenuOption(value: _TaskReminder.day1, label: '1 day'),
+                          ],
+                        ),
+                        OpsMenuCapsule<_TaskRepeat>(
+                          icon: Icons.repeat_rounded,
+                          label: 'Repeat',
+                          value: _repeat,
+                          filled: _repeat != _TaskRepeat.none,
+                          onChanged: (v) => setState(() => _repeat = v),
+                          options: const [
+                            OpsMenuOption(value: _TaskRepeat.none, label: 'None'),
+                            OpsMenuOption(value: _TaskRepeat.daily, label: 'Daily'),
+                            OpsMenuOption(value: _TaskRepeat.weekly, label: 'Weekly'),
+                            OpsMenuOption(value: _TaskRepeat.monthly, label: 'Monthly'),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                OpsComposerNote(
+                  controller: _noteController,
+                  hint: 'Add a note',
+                ),
+              ],
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: _isLoading ? null : _saveTask,
-            child: _isLoading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Save'),
+      ),
+    );
+  }
+}
+
+class _FactLine extends StatelessWidget {
+  const _FactLine({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final muted = ModuleCardFace.subtitle(dark);
+    final ink = valueColor ??
+        (value == 'None'
+            ? (dark ? AppColors.darkTextTertiary : const Color(0xFFB0A8C4))
+            : ModuleCardFace.title(dark));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: muted),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 84,
+            child: Text(
+              label,
+              style: TextStyle(color: muted, fontSize: 13),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: ink,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ],
-      ),
-      body: SingleChildScrollView(
-        padding: AppThemeColors.pagePaddingAll,
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Title Field (Required)
-              TextFormField(
-                controller: _titleController,
-                style: TextStyle(color: textPrimary),
-                decoration: InputDecoration(
-                  labelText: 'Title *',
-                  labelStyle: TextStyle(color: textSecondary),
-                  hintText: 'Enter task title',
-                  hintStyle: TextStyle(
-                    color: textSecondary.withValues(alpha: 0.6),
-                  ),
-                ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Title is required';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Company Dropdown (Required)
-              Consumer(
-                builder: (context, ref, child) {
-                  final companiesState = ref.watch(companiesProvider);
-                  return SearchableDropdown<String>(
-                    items: companiesState.companies.map((c) => c.id).toList(),
-                    value: _selectedCompanyId,
-                    hintText: 'Select a company',
-                    labelText: 'Company *',
-                    itemLabelBuilder: (id) {
-                      final company = companiesState.companies
-                          .where((c) => c.id == id)
-                          .firstOrNull;
-                      return company?.name ?? '';
-                    },
-                    dropdownColor: surfaceColor,
-                    textColor: textPrimary,
-                    hintColor: textSecondary,
-                    required: true,
-                    onChanged: (value) {
-                      setState(() {
-                        _selectedCompanyId = value;
-                      });
-                    },
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Company is required';
-                      }
-                      return null;
-                    },
-                    onAddNew: () async {
-                      ref.read(usersProvider.notifier).loadUsers();
-                      await _showCreateCompanyDialog(context);
-                    },
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Due Date Field (Required)
-              TextFormField(
-                controller: _dueDateController,
-                style: TextStyle(color: textPrimary),
-                decoration: InputDecoration(
-                  labelText: 'Due Date *',
-                  labelStyle: TextStyle(color: textSecondary),
-                  hintText: 'Select due date',
-                  hintStyle: TextStyle(
-                    color: textSecondary.withValues(alpha: 0.6),
-                  ),
-                  suffixIcon: IconButton(
-                    icon: Icon(Icons.calendar_today, color: textSecondary),
-                    onPressed: _selectDueDate,
-                  ),
-                ),
-                readOnly: true,
-                onTap: _selectDueDate,
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Due date is required';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Assign To User Dropdown (Optional)
-              Consumer(
-                builder: (context, ref, child) {
-                  final usersState = ref.watch(usersProvider);
-                  final selectedUser = _selectedAssignToUserId != null
-                      ? usersState.users
-                            .where((u) => u.id == _selectedAssignToUserId)
-                            .firstOrNull
-                      : null;
-
-                  return SearchableDropdown<User>(
-                    items: usersState.users,
-                    value: selectedUser,
-                    hintText: 'Search by name or email...',
-                    labelText: 'Assign To',
-                    itemLabelBuilder: (user) => '${user.name} (${user.email})',
-                    dropdownColor: surfaceColor,
-                    textColor: textPrimary,
-                    hintColor: textSecondary,
-                    onChanged: (user) {
-                      if (kDebugMode) {
-                        debugPrint('=== DROPDOWN ONCHANGE DEBUG ===');
-                        debugPrint(
-                          'Selected user: ${user?.id} - ${user?.name}',
-                        );
-                        debugPrint('================================');
-                      }
-                      setState(() {
-                        _selectedAssignToUserId = user?.id;
-                      });
-                    },
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Assign By User Dropdown (Optional - Admin only)
-              Consumer(
-                builder: (context, ref, child) {
-                  final isAdmin = ref.watch(
-                    rbacModuleAdminProvider(RbacPageKey.tasks),
-                  );
-                  final usersState = ref.watch(usersProvider);
-                  final selectedUser = _selectedAssignByUserId != null
-                      ? usersState.users
-                            .where((u) => u.id == _selectedAssignByUserId)
-                            .firstOrNull
-                      : null;
-
-                  // Only show Assigned By dropdown for admins
-                  if (!isAdmin) {
-                    return const SizedBox.shrink();
-                  }
-
-                  return SearchableDropdown<User>(
-                    items: usersState.users,
-                    value: selectedUser,
-                    hintText: 'Search by name or email...',
-                    labelText: 'Assigned By',
-                    itemLabelBuilder: (user) => '${user.name} (${user.email})',
-                    dropdownColor: surfaceColor,
-                    textColor: textPrimary,
-                    hintColor: textSecondary,
-                    onChanged: (user) {
-                      setState(() {
-                        _selectedAssignByUserId = user?.id;
-                      });
-                    },
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Note Field
-              TextFormField(
-                controller: _noteController,
-                style: TextStyle(color: textPrimary),
-                decoration: InputDecoration(
-                  labelText: 'Note',
-                  labelStyle: TextStyle(color: textSecondary),
-                  hintText: 'Add notes about this task',
-                  hintStyle: TextStyle(
-                    color: textSecondary.withValues(alpha: 0.6),
-                  ),
-                ),
-                maxLines: 4,
-              ),
-              const SizedBox(height: 32),
-            ],
-          ),
-        ),
       ),
     );
   }

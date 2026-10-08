@@ -5,6 +5,7 @@ import '../../../core/config/crm_env_config.dart';
 import '../../../core/services/business_card_extraction_service.dart';
 import '../../../core/utils/business_card_ocr_canonical.dart';
 import 'business_card_multi_capture_page.dart';
+import '../../../core/theme/app_page_transitions.dart';
 
 /// Multi-page business card scan + batched DocStrange OCR.
 class BusinessCardScanFlow {
@@ -37,7 +38,7 @@ class BusinessCardScanFlow {
       pages = images;
     } else {
       final captured = await Navigator.of(context).push<List<XFile>>(
-        MaterialPageRoute(
+        AppPageRoute(
           fullscreenDialog: true,
           builder: (_) => const BusinessCardMultiCapturePage(maxPages: maxPages),
         ),
@@ -138,41 +139,41 @@ class BusinessCardScanFlow {
     await showModalBottomSheet<void>(
       context: context,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-              child: Text(
-                'Capture all card sides (up to $maxPages pages)',
-                style: Theme.of(ctx).textTheme.bodySmall,
-                textAlign: TextAlign.center,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Scan a card',
+                style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Take photos'),
-              subtitle: const Text(
-                'Camera reopens for each page until you tap Done',
+              const SizedBox(height: 16),
+              _ScanSourceChoice(
+                icon: Icons.photo_camera_outlined,
+                label: 'Take photos',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onSource(ImageSource.camera);
+                },
               ),
-              onTap: () {
-                Navigator.pop(ctx);
-                onSource(ImageSource.camera);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from gallery'),
-              subtitle: Text('Select up to $maxPages images at once'),
-              onTap: () {
-                Navigator.pop(ctx);
-                onSource(ImageSource.gallery);
-              },
-            ),
-          ],
+              const SizedBox(height: 12),
+              _ScanSourceChoice(
+                icon: Icons.photo_library_outlined,
+                label: 'Choose from gallery',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onSource(ImageSource.gallery);
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -181,6 +182,48 @@ class BusinessCardScanFlow {
   static void _showError(BuildContext context, String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
+    );
+  }
+}
+
+class _ScanSourceChoice extends StatelessWidget {
+  const _ScanSourceChoice({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+          child: Row(
+            children: [
+              Icon(icon, size: 28, color: cs.primary),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

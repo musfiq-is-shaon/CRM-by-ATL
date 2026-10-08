@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/company_profile_model.dart';
 import '../../providers/company_profile_provider.dart';
+import '../../widgets/ops/ops.dart';
 
 /// `PUT /api/company-profile` — admin only (Postman).
 class CompanyProfileEditPage extends ConsumerStatefulWidget {
@@ -112,103 +112,152 @@ class _CompanyProfileEditPageState extends ConsumerState<CompanyProfileEditPage>
 
   @override
   Widget build(BuildContext context) {
-        
     InputDecoration deco(String label) => InputDecoration(
           labelText: label,
           border: const OutlineInputBorder(),
         );
 
-    return Scaffold(
-      backgroundColor: AppThemeColors.backgroundColor(context),
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Company profile',
-        actions: [
-          if (_saving)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.only(right: 16),
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            )
-          else
-            TextButton(onPressed: _save, child: const Text('Save')),
-        ],
-      ),
+    return OpsFormScaffold(
+      atmosphere: ModuleKind.settings,
+      title: 'Company profile',
+      subtitle: 'Update organization details',
+      submitLabel: 'Save',
+      submitLoading: _saving,
+      onSubmit: _save,
       body: ListView(
-        padding: AppThemeColors.pagePaddingAll,
+        shrinkWrap: OpsFormSheetScope.isSheet(context),
+        primary: OpsFormSheetScope.isSheet(context) ? false : null,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          Text(
-            'All fields match the backend. Logo: base64 data URL or leave empty (Postman).',
-            style: TextStyle(
-              fontSize: 13,
-              color: AppThemeColors.textSecondaryColor(context),
-            ),
+          OpsFormSection(
+            title: 'Identity',
+            subtitle: 'Name, contact, and industry.',
+            children: [
+              TextField(
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                ),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                controller: _name,
+                decoration: deco('Company name'),
+              ),
+              const SizedBox(height: AppSpacing.formFieldGap),
+              TextField(
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                ),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                controller: _email,
+                decoration: deco('Email'),
+                keyboardType: TextInputType.emailAddress,
+              ),
+              const SizedBox(height: AppSpacing.formFieldGap),
+              TextField(
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                ),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                controller: _phone,
+                decoration: deco('Phone'),
+                keyboardType: TextInputType.phone,
+              ),
+              const SizedBox(height: AppSpacing.formFieldGap),
+              TextField(
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                ),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                controller: _website,
+                decoration: deco('Website'),
+                keyboardType: TextInputType.url,
+              ),
+              const SizedBox(height: AppSpacing.formFieldGap),
+              TextField(
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                ),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                controller: _industry,
+                decoration: deco('Industry'),
+              ),
+              const SizedBox(height: AppSpacing.formFieldGap),
+              TextField(
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                ),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                controller: _taxId,
+                decoration: deco('Tax ID'),
+              ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _name,
-            decoration: deco('Company name'),
+          OpsFormSection(
+            title: 'Location',
+            children: [
+              TextField(
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                ),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                controller: _address,
+                decoration: deco('Address'),
+                maxLines: 2,
+              ),
+              const SizedBox(height: AppSpacing.formFieldGap),
+              TextField(
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                ),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                controller: _city,
+                decoration: deco('City'),
+              ),
+              const SizedBox(height: AppSpacing.formFieldGap),
+              TextField(
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                ),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                controller: _country,
+                decoration: deco('Country'),
+              ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            controller: _email,
-            decoration: deco('Email'),
-            keyboardType: TextInputType.emailAddress,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            controller: _phone,
-            decoration: deco('Phone'),
-            keyboardType: TextInputType.phone,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            controller: _website,
-            decoration: deco('Website'),
-            keyboardType: TextInputType.url,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            controller: _address,
-            decoration: deco('Address'),
-            maxLines: 2,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            controller: _city,
-            decoration: deco('City'),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            controller: _country,
-            decoration: deco('Country'),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            controller: _industry,
-            decoration: deco('Industry'),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            controller: _taxId,
-            decoration: deco('Tax ID'),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            controller: _description,
-            decoration: deco('Description'),
-            maxLines: 3,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            controller: _logo,
-            decoration: deco('Logo (data URL or empty)'),
-            maxLines: 2,
+          OpsFormSection(
+            title: 'About',
+            children: [
+              TextField(
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                ),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                controller: _description,
+                decoration: deco('Description'),
+                maxLines: 3,
+              ),
+              const SizedBox(height: AppSpacing.formFieldGap),
+              TextField(
+                scrollPadding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                ),
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                controller: _logo,
+                decoration: deco('Logo URL'),
+                maxLines: 2,
+              ),
+            ],
           ),
         ],
       ),

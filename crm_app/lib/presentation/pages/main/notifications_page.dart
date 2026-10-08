@@ -5,6 +5,7 @@ import '../../../core/theme/design_tokens.dart';
 import '../../providers/notifications_provider.dart';
 import '../../widgets/crm_card.dart';
 import '../../widgets/list_page_state.dart';
+import '../../widgets/ops/ops.dart';
 
 class NotificationsPage extends ConsumerStatefulWidget {
   const NotificationsPage({super.key});
@@ -28,28 +29,26 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(notificationsProvider);
     final notifier = ref.read(notificationsProvider.notifier);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final textTertiary = AppThemeColors.textTertiaryColor(context);
     final cs = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final face = ModuleCardFace.face(ModuleKind.utility, dark);
 
-    return Scaffold(
-      backgroundColor: AppThemeColors.backgroundColor(context),
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Notifications',
-        actions: [
-          IconButton(
-            tooltip: 'Mark all read',
-            onPressed: state.items.isEmpty
-                ? null
-                : () async {
-                    await notifier.markAllRead();
-                  },
-            icon: const Icon(Icons.done_all),
-          ),
-        ],
-      ),
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.utility,
+      title: 'Notifications',
+      subtitle: 'Inbox',
+      heroTrailing: state.items.isEmpty
+          ? null
+          : OpsModuleScaffold.heroIconButton(
+              context: context,
+              icon: Icons.done_all,
+              tooltip: 'Mark all read',
+              onPressed: () async {
+                await notifier.markAllRead();
+              },
+            ),
       body: RefreshIndicator(
         onRefresh: () => notifier.load(),
         child: ListPageState(
@@ -68,18 +67,32 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
             itemBuilder: (context, index) {
               final item = state.items[index];
               final when = _formatWhen(item.createdAt);
+              final subtitleParts = <String>[
+                if (item.displayMessage.trim().isNotEmpty)
+                  item.displayMessage.trim(),
+                if (when.isNotEmpty) when,
+              ];
+              final unreadFill = Color.alphaBlend(
+                cs.primary.withValues(alpha: dark ? 0.42 : 0.18),
+                face,
+              );
+              final readFill = Color.alphaBlend(
+                (dark ? Colors.black : const Color(0xFFF4F1EC))
+                    .withValues(alpha: dark ? 0.55 : 0.72),
+                face,
+              );
               return CRMCard(
+                margin: EdgeInsets.zero,
+                backgroundColor: item.isRead ? readFill : unreadFill,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    AppThemeColors.iconChip(
+                    OpsListCard.iconChip(
                       context,
                       icon: item.isRead
                           ? Icons.notifications_none_outlined
                           : Icons.notifications_outlined,
-                      accent: item.isRead ? textSecondary : cs.primary,
-                      size: 44,
-                      iconSize: 22,
+                      color: item.isRead ? textSecondary : cs.primary,
                     ),
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
@@ -88,28 +101,31 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                         children: [
                           Text(
                             item.displayTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: textPrimary,
+                              color: item.isRead ? textSecondary : cs.onSurface,
                               fontWeight: item.isRead
                                   ? FontWeight.w500
-                                  : FontWeight.w700,
+                                  : FontWeight.w600,
+                              fontSize: 15,
                             ),
                           ),
-                          if (item.displayMessage.trim().isNotEmpty) ...[
-                            const SizedBox(height: 2),
+                          if (subtitleParts.isNotEmpty) ...[
+                            const SizedBox(height: 4),
                             Text(
-                              item.displayMessage,
-                              style: TextStyle(color: textSecondary),
+                              subtitleParts.join(' · '),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: textSecondary.withValues(
+                                  alpha: item.isRead ? 0.7 : 1,
+                                ),
+                                fontSize: 13,
+                                height: 1.3,
+                              ),
                             ),
                           ],
-                          const SizedBox(height: 4),
-                          Text(
-                            when,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: textSecondary,
-                            ),
-                          ),
                         ],
                       ),
                     ),

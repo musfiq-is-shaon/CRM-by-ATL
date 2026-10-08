@@ -9,12 +9,16 @@ import '../../providers/lunch_provider.dart';
 import '../../widgets/crm_card.dart';
 import '../../widgets/error_widget.dart' as app_widgets;
 import '../../widgets/loading_widget.dart';
+import '../../widgets/ops/ops.dart';
 import 'lunch_hub_chrome.dart';
 import 'lunch_poll_form_page.dart';
 import 'lunch_ui_helpers.dart';
 
 class LunchPollsAdminPage extends ConsumerStatefulWidget {
-  const LunchPollsAdminPage({super.key});
+  const LunchPollsAdminPage({super.key, this.embedded = false});
+
+  /// Hub tab already titles this screen — hide the inner "Polls" heading.
+  final bool embedded;
 
   @override
   ConsumerState<LunchPollsAdminPage> createState() => _LunchPollsAdminPageState();
@@ -46,6 +50,13 @@ class _LunchPollsAdminPageState extends ConsumerState<LunchPollsAdminPage> {
   }
 
   int _voteTotal(LunchPoll poll) => poll.totalVoteCount;
+
+  bool _isToday(LunchPoll poll) {
+    final date = poll.date?.toLocal();
+    if (date == null) return false;
+    final now = DateTime.now();
+    return date.year == now.year && date.month == now.month && date.day == now.day;
+  }
 
   Future<void> _openCreatePoll() async {
     final saved = await showLunchPollFormSheet(context, ref);
@@ -136,194 +147,201 @@ class _LunchPollsAdminPageState extends ConsumerState<LunchPollsAdminPage> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(lunchProvider);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final primary = Theme.of(context).colorScheme.primary;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = dark
+        ? LunchCardTone.title(true)
+        : AppThemeColors.textPrimaryColor(context);
+    final textSecondary = dark
+        ? LunchCardTone.subtitle(true)
+        : AppThemeColors.textSecondaryColor(context);
 
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
-        padding: AppThemeColors.pagePaddingAll,
-        children: [
-          LunchPageTitle(
-            title: 'Polls',
-            subtitle: 'Create and manage daily lunch polls.',
-            trailing: [
-              FilledButton.icon(
-                onPressed: _openCreatePoll,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Create'),
-              ),
+    final today = state.adminPolls.where(_isToday).toList();
+    final older = state.adminPolls.where((p) => !_isToday(p)).toList();
+
+    return Stack(
+      children: [
+        RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            padding: AppThemeColors.pagePaddingAll,
+            children: [
+              if (!widget.embedded)
+                const LunchPageTitle(
+                  title: 'Polls',
+                  subtitle: 'Create and manage daily lunch polls.',
+                ),
+              if (!widget.embedded) const SizedBox(height: AppSpacing.md),
+              if (_loading && state.adminPolls.isEmpty)
+                const ListSkeletonLoader(itemCount: 4, shrinkWrap: true)
+              else if (state.adminPollsError != null && state.adminPolls.isEmpty)
+                app_widgets.ErrorWidget(
+                  message: state.adminPollsError!,
+                  onRetry: _load,
+                )
+              else if (state.adminPolls.isEmpty)
+                app_widgets.EmptyStateWidget(
+                  title: 'No polls yet',
+                  subtitle: 'Create your first lunch poll for the team',
+                  icon: Icons.poll_outlined,
+                  buttonText: 'Create poll',
+                  onButtonPressed: _openCreatePoll,
+                )
+              else ...[
+                for (final poll in today)
+                  Padding(
+                    padding: AppThemeColors.cardListItemMargin,
+                    child: _buildPollCard(
+                      poll,
+                      featured: true,
+                      textPrimary: textPrimary,
+                      textSecondary: textSecondary,
+                    ),
+                  ),
+                if (older.isNotEmpty) ...[
+                  if (today.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Older polls',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                  for (final poll in older)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _buildPollCard(
+                        poll,
+                        featured: false,
+                        textPrimary: textPrimary,
+                        textSecondary: textSecondary,
+                      ),
+                    ),
+                ],
+              ],
+              const SizedBox(height: 88),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          if (_loading && state.adminPolls.isEmpty)
-            const ListSkeletonLoader(itemCount: 4, shrinkWrap: true)
-          else if (state.adminPollsError != null && state.adminPolls.isEmpty)
-            app_widgets.ErrorWidget(
-              message: state.adminPollsError!,
-              onRetry: _load,
-            )
-          else if (state.adminPolls.isEmpty)
-            app_widgets.EmptyStateWidget(
-              title: 'No polls yet',
-              subtitle: 'Create your first lunch poll for the team',
-              icon: Icons.poll_outlined,
-              buttonText: 'Create poll',
-              onButtonPressed: _openCreatePoll,
-            )
-          else
-            ...state.adminPolls.map(
-              (poll) => Padding(
-                padding: AppThemeColors.cardListItemMargin,
-                child: CRMCard(
+        ),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: OpsCircularFab(
+            heroTag: 'lunch-create-poll',
+            tooltip: 'Create poll',
+            onPressed: _openCreatePoll,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPollCard(
+    LunchPoll poll, {
+    required bool featured,
+    required Color textPrimary,
+    required Color textSecondary,
+  }) {
+    final votes = _voteTotal(poll);
+    final closeButton = _canClosePoll(poll)
+        ? TextButton(
+            onPressed: () => _closePollCard(poll),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text('Close'),
+          )
+        : null;
+
+    final dateLabel = poll.date == null
+        ? null
+        : DateFormat('EEE, MMM d').format(poll.date!.toLocal());
+    final endLabel = poll.endTime != null && poll.endTime!.isNotEmpty
+        ? formatLunchEndTimeDisplay(poll.endTime)
+        : null;
+    final meta = [
+      ?dateLabel,
+      '$votes ${votes == 1 ? 'vote' : 'votes'}',
+      ?endLabel,
+    ].join('  ·  ');
+
+    return CRMCard(
+      padding: EdgeInsets.fromLTRB(16, featured ? 16 : 12, 4, featured ? 8 : 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () => _openEditPoll(poll),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () => _openEditPoll(poll),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      poll.title,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        color: textPrimary,
-                                        fontSize: 16,
-                                      ),
-                                    ),
-                                    if (poll.date != null) ...[
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        DateFormat('EEE, MMM d, yyyy')
-                                            .format(poll.date!.toLocal()),
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                              lunchPollStatusBadge(poll.effectiveStatus),
-                            ],
-                          ),
+                      Text(
+                        poll.title,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: textPrimary,
+                          fontSize: featured ? 22 : 16,
+                          height: 1.1,
+                          letterSpacing: -0.4,
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          _MetaChip(
-                            icon: Icons.how_to_vote_outlined,
-                            label: '${_voteTotal(poll)} votes',
-                            color: primary,
-                          ),
-                          const SizedBox(width: 8),
-                          if (poll.endTime != null && poll.endTime!.isNotEmpty)
-                            _MetaChip(
-                              icon: Icons.schedule,
-                              label: formatLunchEndTimeDisplay(poll.endTime),
-                              color: textSecondary,
-                            ),
-                          const Spacer(),
-                          if (_canClosePoll(poll))
-                            TextButton(
-                              onPressed: () => _closePollCard(poll),
-                              style: TextButton.styleFrom(
-                                foregroundColor:
-                                    Theme.of(context).colorScheme.error,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              child: const Text('Close'),
-                            ),
-                          PopupMenuButton<String>(
-                            icon: Icon(
-                              Icons.more_vert,
-                              color: textSecondary,
-                              size: 20,
-                            ),
-                            onSelected: (v) async {
-                              if (v == 'edit') {
-                                await _openEditPoll(poll);
-                              } else if (v == 'close') {
-                                await _closePollCard(poll);
-                              } else if (v == 'votes') {
-                                showLunchPollVotesSheet(context, poll);
-                              } else if (v == 'delete') {
-                                await _confirmDeletePoll(poll);
-                              }
-                            },
-                            itemBuilder: (ctx) => [
-                              const PopupMenuItem(
-                                value: 'edit',
-                                child: Text('Edit'),
-                              ),
-                              if (poll.totalVoteCount > 0)
-                                const PopupMenuItem(
-                                  value: 'votes',
-                                  child: Text('View votes'),
-                                ),
-                              if (_canClosePoll(poll))
-                                const PopupMenuItem(
-                                  value: 'close',
-                                  child: Text('Close poll'),
-                                ),
-                              PopupMenuItem(
-                                value: 'delete',
-                                child: Text(
-                                  'Delete poll',
-                                  style: TextStyle(
-                                    color: Theme.of(ctx).colorScheme.error,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                      const SizedBox(height: 6),
+                      Text(
+                        meta,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: textSecondary,
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ),
+                lunchPollStatusBadge(poll.effectiveStatus),
+              ],
             ),
-          const SizedBox(height: 24),
+          ),
+          Row(
+            children: [
+              const Spacer(),
+              ?closeButton,
+              PopupMenuButton<String>(
+                icon: Icon(Icons.more_vert, color: textSecondary, size: 20),
+                onSelected: (v) async {
+                  if (v == 'edit') {
+                    await _openEditPoll(poll);
+                  } else if (v == 'votes') {
+                    showLunchPollVotesSheet(context, poll);
+                  } else if (v == 'delete') {
+                    await _confirmDeletePoll(poll);
+                  }
+                },
+                itemBuilder: (ctx) => [
+                  const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                  if (poll.totalVoteCount > 0)
+                    const PopupMenuItem(value: 'votes', child: Text('View votes')),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Text(
+                      'Delete poll',
+                      style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ],
       ),
-    );
-  }
-}
-
-class _MetaChip extends StatelessWidget {
-  const _MetaChip({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: color),
-        const SizedBox(width: 4),
-        Text(label, style: TextStyle(fontSize: 12, color: color)),
-      ],
     );
   }
 }

@@ -12,7 +12,7 @@ class ThemeNotifier extends StateNotifier<ThemeMode> {
         aOptions: AndroidOptions(encryptedSharedPreferences: true),
         iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
       ),
-      super(ThemeMode.light);
+      super(ThemeMode.dark);
 
   bool get isInitialized => _isInitialized;
 
@@ -29,6 +29,8 @@ class ThemeNotifier extends StateNotifier<ThemeMode> {
 
   Future<bool> _getThemeMode() async {
     final value = await _storage.read(key: _themeKey);
+    // Missing preference → dark (ops wow path).
+    if (value == null) return true;
     return value == 'true';
   }
 

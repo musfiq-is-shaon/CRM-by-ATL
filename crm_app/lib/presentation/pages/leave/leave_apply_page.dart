@@ -6,12 +6,14 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/theme/app_theme_colors.dart';
+import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/leave_model.dart';
 import '../../../data/repositories/leave_repository.dart';
 import '../../providers/leave_provider.dart';
 import '../../widgets/celebration_shell.dart';
-import '../../widgets/loading_widget.dart';
+import '../../widgets/crm_card.dart';
+import '../../widgets/ops/ops.dart';
+import '../../widgets/status_badge.dart';
 
 class LeaveApplyPage extends ConsumerStatefulWidget {
   const LeaveApplyPage({super.key});
@@ -537,14 +539,12 @@ class _LeaveApplyPageState extends ConsumerState<LeaveApplyPage> {
 
   @override
   Widget build(BuildContext context) {
-    final bg = AppThemeColors.backgroundColor(context);
-    final surface = AppThemeColors.surfaceColor(context);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final borderColor = AppThemeColors.borderColor(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final textSecondary = ModuleCardFace.subtitle(dark);
     final leaveState = ref.watch(leaveProvider);
     final types = leaveState.types;
     final typesLoading = leaveState.typesLoading;
+    final cs = Theme.of(context).colorScheme;
 
     ref.listen<LeaveState>(leaveProvider, (prev, next) {
       if (prev?.balancesLoading == true && !next.balancesLoading && mounted) {
@@ -558,393 +558,292 @@ class _LeaveApplyPageState extends ConsumerState<LeaveApplyPage> {
       }
     });
 
+    final loadingBalances =
+        leaveState.balancesLoading && leaveState.myBalances.isEmpty;
+    final attachmentName = _attachmentFileName;
+    final hasAttachment = attachmentName != null && attachmentName.isNotEmpty;
+
     return CelebrationShell(
       celebrating: _celebrating,
       confettiController: _confettiController,
       title: 'Request sent!',
       message: 'Your leave request was submitted.',
       icon: Icons.event_available_rounded,
-      child: Scaffold(
-        backgroundColor: bg,
-        appBar: AppThemeColors.appBarTitle(context, 'Apply for leave'),
+      child: OpsFormScaffold(
+      atmosphere: ModuleKind.leave,
+        title: 'New Leave',
+        subtitle: 'Request time off',
+        heroColor: cs.secondary,
+        submitLabel: 'Submit request',
+        submitLoading: _submitting,
+        submitEnabled: !_celebrating && _canSubmit(leaveState),
+        onSubmit: _submit,
         body: ListView(
-          padding: AppThemeColors.pagePaddingAll,
+          shrinkWrap: OpsFormSheetScope.isSheet(context),
+          primary: OpsFormSheetScope.isSheet(context) ? false : null,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
             if (leaveState.balancesError != null)
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Material(
-                  color: Theme.of(context).colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.error_outline,
-                          color: Theme.of(context).colorScheme.onErrorContainer,
-                          size: 22,
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: OpsAlertCard(
+                  title: leaveState.balancesError!,
+                  icon: Icons.error_outline,
+                  accentColor: Theme.of(context).colorScheme.error,
+                ),
+              ),
+            OpsComposer(
+              children: [
+                if (typesLoading && types.isEmpty)
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: textSecondary,
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            leaveState.balancesError!,
-                            style: TextStyle(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onErrorContainer,
-                              fontSize: 13,
-                              height: 1.35,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Loading leave types…',
+                        style: TextStyle(fontSize: 13, color: textSecondary),
+                      ),
+                    ],
+                  )
+                else if (types.isEmpty)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'No leave types returned from the server.',
+                          style: TextStyle(color: textSecondary, fontSize: 13),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () =>
+                            ref.read(leaveProvider.notifier).loadTypes(),
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  )
+                else
+                  OpsCapsuleWrap(
+                    children: [
+                      OpsMenuCapsule<String>(
+                        icon: Icons.event_available_outlined,
+                        label: 'Type',
+                        value: _leaveTypeId,
+                        filled: _leaveTypeId != null,
+                        onChanged: (v) => setState(() => _leaveTypeId = v),
+                        options: types.map((t) {
+                          final bal = _balanceForType(
+                            t.id,
+                            leaveState.myBalances,
+                          );
+                          final left = bal ?? 0;
+                          return OpsMenuOption(
+                            value: t.id,
+                            label: t.name,
+                            menuLabel: loadingBalances
+                                ? t.name
+                                : '${t.name} · ${_fmtBalance(left)} ${left == 1 ? 'day' : 'days'} left',
+                          );
+                        }).toList(),
+                      ),
+                      OpsMenuCapsule<LeaveApplyDurationMode>(
+                        icon: Icons.timelapse_rounded,
+                        label: 'Length',
+                        value: _durationMode,
+                        onChanged: _onDurationModeChanged,
+                        options: LeaveApplyDurationMode.values
+                            .map(
+                              (m) => OpsMenuOption(value: m, label: m.label),
+                            )
+                            .toList(),
+                      ),
+                      if (_durationMode == LeaveApplyDurationMode.singleDay ||
+                          _durationMode == LeaveApplyDurationMode.halfDay)
+                        OpsCapsule(
+                          icon: Icons.calendar_today_rounded,
+                          label: 'Date',
+                          value: _leaveDate == null
+                              ? 'Choose'
+                              : _formatDate(_leaveDate!),
+                          filled: _leaveDate != null,
+                          onTap: _pickLeaveDate,
+                        ),
+                      if (_durationMode == LeaveApplyDurationMode.halfDay)
+                        OpsMenuCapsule<LeaveHalfDayPart>(
+                          icon: Icons.wb_twilight_rounded,
+                          label: 'Half',
+                          value: _halfDayPart,
+                          onChanged: (p) => setState(() => _halfDayPart = p),
+                          options: LeaveHalfDayPart.values
+                              .map(
+                                (p) => OpsMenuOption(value: p, label: p.label),
+                              )
+                              .toList(),
+                        ),
+                      if (_durationMode == LeaveApplyDurationMode.multipleDays)
+                        OpsCapsule(
+                          icon: Icons.date_range_rounded,
+                          label: 'Range',
+                          value: _rangeStart == null || _rangeEnd == null
+                              ? 'Choose'
+                              : '${_formatDate(_rangeStart!)} → ${_formatDate(_rangeEnd!)}',
+                          filled: _rangeStart != null && _rangeEnd != null,
+                          onTap: _pickDateRange,
+                        ),
+                      if (_workingDaysLoading || _workingDays != null)
+                        OpsCapsule(
+                          icon: Icons.work_outline_rounded,
+                          label: 'Days',
+                          value: _workingDaysLoading
+                              ? '…'
+                              : (_durationMode == LeaveApplyDurationMode.halfDay
+                                  ? _formatHalfDayWorkingAmount(_workingDays!)
+                                  : '$_workingDays'),
+                          filled: _workingDays != null,
+                        ),
+                      if (hasAttachment)
+                        PopupMenuButton<String>(
+                          padding: EdgeInsets.zero,
+                          onSelected: (action) {
+                            if (action == 'replace') {
+                              _pickAttachment();
+                            } else {
+                              setState(() {
+                                _attachmentFileName = null;
+                                _attachmentData = null;
+                              });
+                            }
+                          },
+                          itemBuilder: (context) => const [
+                            PopupMenuItem(
+                              value: 'replace',
+                              child: Text('Replace'),
                             ),
+                            PopupMenuItem(
+                              value: 'remove',
+                              child: Text('Remove'),
+                            ),
+                          ],
+                          child: OpsCapsule(
+                            icon: Icons.attach_file_rounded,
+                            label: 'File',
+                            value: attachmentName,
+                            filled: true,
+                            menu: true,
                           ),
+                        )
+                      else
+                        OpsCapsule(
+                          icon: Icons.attach_file_rounded,
+                          label: 'File',
+                          value: 'Optional',
+                          onTap: _pickAttachment,
                         ),
-                      ],
-                    ),
+                    ],
                   ),
-                ),
-              ),
-            _sectionLabel('Leave type', textSecondary),
-            const SizedBox(height: 8),
-            if (leaveState.balancesLoading && leaveState.myBalances.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: textSecondary,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      'Loading your balances…',
-                      style: TextStyle(fontSize: 13, color: textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-            if (typesLoading && types.isEmpty)
-              const FormSkeleton(fieldCount: 4)
-            else if (types.isEmpty)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'No leave types returned from the server.',
-                    style: TextStyle(color: textSecondary),
-                  ),
-                  TextButton(
-                    onPressed: () =>
-                        ref.read(leaveProvider.notifier).loadTypes(),
-                    child: const Text('Retry'),
-                  ),
-                ],
-              )
-            else
-              RadioGroup<String>(
-                groupValue: _leaveTypeId,
-                onChanged: (v) => setState(() => _leaveTypeId = v),
-                child: Column(
-                  children: types.map((t) {
-                    final bal = _balanceForType(t.id, leaveState.myBalances);
-                    final loadingBal = leaveState.balancesLoading;
-                    String subtitle;
-                    if (loadingBal && leaveState.myBalances.isEmpty) {
-                      subtitle = 'Loading balance…';
-                    } else if (bal == null) {
-                      subtitle = 'No balance row (will count as additional leave)';
-                    } else if (bal <= 0) {
-                      subtitle =
-                          'No days remaining (${_fmtBalance(bal)} d). Applies as additional leave.';
-                    } else {
-                      subtitle = 'Remaining: ${_fmtBalance(bal)} day(s)';
+                Builder(
+                  builder: (context) {
+                    final notes = <Widget>[];
+                    if (_nonWorkingDayMessage != null) {
+                      notes.add(Text(
+                        _nonWorkingDayMessage!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: cs.error,
+                          height: 1.35,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ));
                     }
-                    return RadioListTile<String>(
-                      contentPadding: EdgeInsets.zero,
-                      value: t.id,
-                      enabled: true,
-                      title: Text(
-                        t.name,
-                        style: TextStyle(color: textPrimary),
-                      ),
-                      subtitle: Text(
-                        subtitle,
+                    final warn = StatusInk.foreground(
+                      Theme.of(context).brightness == Brightness.dark,
+                      StatusTone.warn,
+                    );
+                    if (_existingLeavesError != null) {
+                      notes.add(Text(
+                        'Could not check overlap: $_existingLeavesError',
                         style: TextStyle(
                           fontSize: 12,
-                          color: bal != null && bal > 0
-                              ? textSecondary
-                              : Colors.orange.shade800,
+                          color: warn,
                         ),
-                      ),
-                      activeColor: Theme.of(context).colorScheme.primary,
-                    );
-                  }).toList(),
-                ),
-              ),
-            const SizedBox(height: 20),
-            _sectionLabel('Duration type', textSecondary),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: LeaveApplyDurationMode.values.map((m) {
-                return ChoiceChip(
-                  label: Text(m.label),
-                  selected: _durationMode == m,
-                  onSelected: (selected) {
-                    if (selected) _onDurationModeChanged(m);
-                  },
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 12),
-            if (_durationMode == LeaveApplyDurationMode.singleDay) ...[
-              _sectionLabel('Leave date', textSecondary),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _pickLeaveDate,
-                icon: const Icon(Icons.calendar_today, size: 18),
-                label: Text(
-                  _leaveDate == null ? 'Select date' : _formatDate(_leaveDate!),
-                ),
-              ),
-            ],
-            if (_durationMode == LeaveApplyDurationMode.halfDay) ...[
-              _sectionLabel('Leave date', textSecondary),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _pickLeaveDate,
-                icon: const Icon(Icons.calendar_today, size: 18),
-                label: Text(
-                  _leaveDate == null ? 'Select date' : _formatDate(_leaveDate!),
-                ),
-              ),
-              const SizedBox(height: 16),
-              _sectionLabel('Session', textSecondary),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: LeaveHalfDayPart.values.map((p) {
-                  return ChoiceChip(
-                    label: Text(p.label),
-                    selected: _halfDayPart == p,
-                    onSelected: (selected) {
-                      if (selected) {
-                        setState(() => _halfDayPart = p);
+                      ));
+                    }
+                    final overlap = _hasDateOverlapWithExistingLeave();
+                    if (overlap != null) {
+                      final startTxt = overlap.startDate == null
+                          ? ''
+                          : _formatDate(_dateOnly(overlap.startDate!));
+                      final endRaw = overlap.endDate ?? overlap.startDate;
+                      final endTxt =
+                          endRaw == null ? '' : _formatDate(_dateOnly(endRaw));
+                      final rangeText = startTxt.isEmpty
+                          ? 'an existing leave period'
+                          : (startTxt == endTxt
+                              ? startTxt
+                              : '$startTxt to $endTxt');
+                      notes.add(Text(
+                        'Overlaps $rangeText (${overlap.status}).',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: cs.error,
+                          height: 1.35,
+                        ),
+                      ));
+                    }
+                    if (leaveState.balancesError == null &&
+                        !leaveState.balancesLoading &&
+                        _leaveTypeId != null &&
+                        _leaveTypeId!.isNotEmpty &&
+                        _datesComplete() &&
+                        _workingDays != null) {
+                      final bal = _balanceForType(
+                        _leaveTypeId!,
+                        leaveState.myBalances,
+                      );
+                      final need = _requestedLeaveDays();
+                      if (bal != null && need > bal + 1e-9) {
+                        notes.add(Text(
+                          'Needs ${_fmtBalance(need)} day(s). ${_fmtBalance(bal)} left. Extra days count as additional leave.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: warn,
+                            height: 1.35,
+                          ),
+                        ));
                       }
-                    },
-                  );
-                }).toList(),
-              ),
-            ],
-            if (_durationMode == LeaveApplyDurationMode.multipleDays) ...[
-              _sectionLabel('Date range', textSecondary),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _pickDateRange,
-                icon: const Icon(Icons.date_range, size: 18),
-                label: Text(
-                  _rangeStart == null || _rangeEnd == null
-                      ? 'Select date range'
-                      : '${_formatDate(_rangeStart!)} → ${_formatDate(_rangeEnd!)}',
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            if (_workingDaysLoading)
-              Row(
-                children: [
-                  SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: textSecondary,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Calculating working days…',
-                    style: TextStyle(fontSize: 13, color: textSecondary),
-                  ),
-                ],
-              )
-            else if (_workingDays != null)
-              Text(
-                _durationMode == LeaveApplyDurationMode.halfDay
-                    ? 'Working days (leave): ${_formatHalfDayWorkingAmount(_workingDays!)}'
-                    : 'Working days in range: $_workingDays',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: textPrimary,
-                ),
-              ),
-            if (_nonWorkingDayMessage != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _nonWorkingDayMessage!,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Theme.of(context).colorScheme.error,
-                    height: 1.35,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            if (_existingLeavesError != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Could not validate overlap from previous leaves: $_existingLeavesError',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.orange.shade800,
-                  ),
-                ),
-              ),
-            Builder(
-              builder: (context) {
-                final overlap = _hasDateOverlapWithExistingLeave();
-                if (overlap == null) return const SizedBox.shrink();
-                final startTxt = overlap.startDate == null
-                    ? ''
-                    : _formatDate(_dateOnly(overlap.startDate!));
-                final endRaw = overlap.endDate ?? overlap.startDate;
-                final endTxt =
-                    endRaw == null ? '' : _formatDate(_dateOnly(endRaw));
-                final rangeText = startTxt.isEmpty
-                    ? 'an existing leave period'
-                    : (startTxt == endTxt
-                          ? startTxt
-                          : '$startTxt to $endTxt');
-                return Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(
-                    'Selected date(s) overlap with your existing leave ($rangeText, ${overlap.status}).',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Theme.of(context).colorScheme.error,
-                      height: 1.35,
-                    ),
-                  ),
-                );
-              },
-            ),
-            if (leaveState.balancesError == null &&
-                !leaveState.balancesLoading &&
-                _leaveTypeId != null &&
-                _leaveTypeId!.isNotEmpty) ...[
-              Builder(
-                builder: (context) {
-                  final bal = _balanceForType(
-                    _leaveTypeId!,
-                    leaveState.myBalances,
-                  );
-                  if (bal == null) return const SizedBox.shrink();
-                  if (!_datesComplete() || _workingDays == null) {
-                    return const SizedBox.shrink();
-                  }
-                  final need = _requestedLeaveDays();
-                  if (need <= bal + 1e-9) return const SizedBox.shrink();
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Text(
-                      'This request needs ${_fmtBalance(need)} day(s) and '
-                      'remaining is ${_fmtBalance(bal)}. The excess will be counted as additional leave.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.orange.shade800,
-                        height: 1.35,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ],
-            const SizedBox(height: 20),
-            _sectionLabel('Reason for leave', textSecondary),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _reasonCtrl,
-              maxLines: 5,
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: surface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: borderColor),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: borderColor),
-                ),
-                hintText: 'Describe why you need this leave…',
-              ),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: _pickAttachment,
-              icon: const Icon(Icons.attach_file, size: 18),
-              label: Text(
-                _attachmentFileName == null || _attachmentFileName!.isEmpty
-                    ? 'Attachment (optional)'
-                    : _attachmentFileName!,
-              ),
-            ),
-            if (_attachmentFileName != null && _attachmentFileName!.isNotEmpty)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      _attachmentFileName = null;
-                      _attachmentData = null;
-                    });
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var i = 0; i < notes.length; i++) ...[
+                          notes[i],
+                          const SizedBox(height: 8),
+                        ],
+                        OpsComposerNote(
+                          controller: _reasonCtrl,
+                          hint: 'Why you need this leave',
+                          maxLines: 3,
+                        ),
+                      ],
+                    );
                   },
-                  icon: const Icon(Icons.close, size: 16),
-                  label: const Text('Clear attachment'),
                 ),
-              ),
-            const SizedBox(height: 28),
-            FilledButton(
-              onPressed:
-                  (_submitting || _celebrating || !_canSubmit(leaveState))
-                  ? null
-                  : _submit,
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: _submitting
-                  ? const SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Submit request'),
+              ],
             ),
           ],
         ),
       ),
     );
   }
-
-  Widget _sectionLabel(String text, Color color) {
-    return Text(
-      text,
-      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color),
-    );
-  }
 }
+
 
 
 

@@ -8,8 +8,9 @@ import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/lunch_model.dart';
 import '../../../data/repositories/lunch_repository.dart';
 import '../../providers/lunch_provider.dart';
-import '../../widgets/crm_text_field.dart';
+import '../../widgets/crm_card.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/ops/ops.dart';
 import 'lunch_poll_option_row.dart';
 import 'lunch_ui_helpers.dart';
 
@@ -19,12 +20,8 @@ Future<bool> showLunchPollFormSheet(
   WidgetRef ref, {
   LunchPoll? existing,
 }) async {
-  final saved = await showModalBottomSheet<bool>(
+  final saved = await showOpsBottomSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    backgroundColor: AppThemeColors.backgroundColor(context),
     builder: (ctx) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
       child: DraggableScrollableSheet(
@@ -464,6 +461,7 @@ class _LunchPollFormSheetState extends ConsumerState<LunchPollFormSheet> {
         children: [
           Expanded(
             child: ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               controller: widget.scrollController,
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               children: [
@@ -473,7 +471,7 @@ class _LunchPollFormSheetState extends ConsumerState<LunchPollFormSheet> {
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: lunchBrandGreen.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: const Icon(Icons.add_circle_outline, color: lunchBrandGreen),
               ),
@@ -486,7 +484,7 @@ class _LunchPollFormSheetState extends ConsumerState<LunchPollFormSheet> {
                       isEdit ? 'Edit lunch poll' : 'Create lunch poll',
                       style: TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                         color: textPrimary,
                       ),
                     ),
@@ -499,53 +497,83 @@ class _LunchPollFormSheetState extends ConsumerState<LunchPollFormSheet> {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 10),
           _FormSection(
             title: 'Poll details',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Poll date', style: TextStyle(fontSize: 12, color: textSecondary)),
-                const SizedBox(height: 4),
-                Text(
-                  isToday ? '$dateLabel (today)' : dateLabel,
-                  style: TextStyle(fontWeight: FontWeight.w600, color: textPrimary),
-                ),
-                const SizedBox(height: 14),
-                CRMTextField(
-                  controller: _titleCtrl,
-                  label: 'Poll title',
-                  enabled: !_loadingPoll && !_saving,
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Required' : null,
-                ),
-                const SizedBox(height: 12),
-                Text('Poll end time', style: TextStyle(fontSize: 12, color: textSecondary)),
-                const SizedBox(height: 6),
-                InkWell(
-                  onTap: _loadingPoll || _saving ? null : _pickEndTime,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: border),
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _endTimeCtrl.text,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Poll date',
+                            style: TextStyle(fontSize: 12, color: textSecondary),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isToday ? '$dateLabel (today)' : dateLabel,
                             style: TextStyle(
                               fontWeight: FontWeight.w600,
                               color: textPrimary,
                             ),
                           ),
-                        ),
-                        Icon(Icons.schedule, color: textSecondary, size: 20),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'End time',
+                            style: TextStyle(fontSize: 12, color: textSecondary),
+                          ),
+                          const SizedBox(height: 2),
+                          InkWell(
+                            onTap: _loadingPoll || _saving ? null : _pickEndTime,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: border),
+                                borderRadius: BorderRadius.circular(AppRadius.sm),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      _endTimeCtrl.text,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        color: textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  Icon(Icons.schedule, color: textSecondary, size: 18),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                OpsComposerTitle(
+                  controller: _titleCtrl,
+                  hint: 'Poll title',
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'Required' : null,
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -583,7 +611,7 @@ class _LunchPollFormSheetState extends ConsumerState<LunchPollFormSheet> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           if (isEdit) ...[
             _FormSection(
               title: 'Poll status',
@@ -622,22 +650,31 @@ class _LunchPollFormSheetState extends ConsumerState<LunchPollFormSheet> {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
           ],
           _FormSection(
             title: 'Voting rules',
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Allow vote changes'),
-              value: _allowVoteChange,
-              activeTrackColor: lunchBrandGreen.withValues(alpha: 0.4),
-              activeThumbColor: lunchBrandGreen,
-              onChanged: _loadingPoll || _saving
-                  ? null
-                  : (v) => setState(() => _allowVoteChange = v),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Allow vote changes'),
+                  value: _allowVoteChange,
+                  activeTrackColor: lunchBrandGreen.withValues(alpha: 0.4),
+                  activeThumbColor: lunchBrandGreen,
+                  onChanged: _loadingPoll || _saving
+                      ? null
+                      : (v) => setState(() => _allowVoteChange = v),
+                ),
+                Text(
+                  'Default cost comes from Settings${settings?.defaultCostAmount != null ? ' (${settings!.defaultCostAmount} TK)' : ''}. This poll\'s Allow vote changes overrides the Settings default.',
+                  style: TextStyle(fontSize: 12, color: textSecondary, height: 1.35),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           if (_loadingPoll)
             const FormSkeleton(fieldCount: 3)
           else
@@ -659,44 +696,65 @@ class _LunchPollFormSheetState extends ConsumerState<LunchPollFormSheet> {
                 final canRemove = _options.length > 1 && row.voteCount == 0;
                 return Container(
                   key: row.key,
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
                   decoration: BoxDecoration(
-                    border: Border.all(color: border),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    color: Theme.of(context).colorScheme.surface,
+                    border: Border.all(
+                      color: border,
+                      width: 1.5,
+                    ),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      TextField(
+                        scrollPadding: EdgeInsets.only(
+                          bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                        ),
+                        onTapOutside: (_) =>
+                            FocusManager.instance.primaryFocus?.unfocus(),
+                        controller: row.labelCtrl,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                        decoration: const InputDecoration(
+                          hintText: 'Menu item name',
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                        textInputAction: TextInputAction.next,
+                      ),
+                      const SizedBox(height: 10),
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Expanded(
-                            child: TextField(
-                              controller: row.labelCtrl,
-                              decoration: const InputDecoration(
-                                hintText: 'Menu item name',
-                                isDense: true,
-                              ),
-                              textInputAction: TextInputAction.next,
+                            child: LunchOptionTypeSelector(
+                              selected: row.kind,
+                              onChanged: (k) => setState(() => row.kind = k),
                             ),
                           ),
                           if (canRemove)
-                            IconButton(
+                            TextButton(
                               onPressed: () => setState(() {
                                 row.labelCtrl.dispose();
                                 _options.removeAt(i);
                               }),
-                              icon: const Icon(Icons.delete_outline, size: 20),
+                              style: TextButton.styleFrom(
+                                foregroundColor: Theme.of(context).colorScheme.error,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              child: const Text('Remove'),
                             ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      LunchOptionTypeSelector(
-                        selected: row.kind,
-                        onChanged: (k) => setState(() => row.kind = k),
-                      ),
                       if (isEdit && row.voteCount > 0) ...[
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 4),
                         Text(
                           '${row.voteCount} vote${row.voteCount == 1 ? '' : 's'} · cannot remove',
                           style: TextStyle(
@@ -770,12 +828,17 @@ class _FormSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final border = AppThemeColors.borderColor(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = dark
+        ? LunchCardTone.title(true)
+        : AppThemeColors.textPrimaryColor(context);
+    final border = dark
+        ? LunchCardTone.edge(true)
+        : AppThemeColors.borderColor(context);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppThemeColors.cardColor(context),
+        color: dark ? LunchCardTone.face(true) : AppThemeColors.cardColor(context),
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: border),
       ),
@@ -788,7 +851,7 @@ class _FormSection extends StatelessWidget {
                 child: Text(
                   title,
                   style: TextStyle(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     fontSize: 14,
                     color: textPrimary,
                   ),
@@ -819,6 +882,7 @@ class _DurationChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Opacity(
       opacity: enabled ? 1 : 0.45,
       child: InkWell(
@@ -828,19 +892,25 @@ class _DurationChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: selected
-                ? lunchBrandGreen.withValues(alpha: 0.15)
-                : Theme.of(context).colorScheme.surfaceContainerHighest,
+                ? lunchBrandGreen.withValues(alpha: dark ? 0.32 : 0.15)
+                : (dark
+                    ? LunchCardTone.well(true)
+                    : Theme.of(context).colorScheme.surfaceContainerHighest),
             borderRadius: BorderRadius.circular(6),
             border: Border.all(
-              color: selected ? lunchBrandGreen : Colors.transparent,
+              color: selected
+                  ? (dark ? const Color(0xFF86EFAC) : lunchBrandGreen)
+                  : (dark ? LunchCardTone.edge(true) : Colors.transparent),
             ),
           ),
           child: Text(
             label,
             style: TextStyle(
               fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: selected ? lunchBrandGreen : null,
+              fontWeight: FontWeight.w600,
+              color: selected
+                  ? (dark ? const Color(0xFF86EFAC) : lunchBrandGreen)
+                  : (dark ? LunchCardTone.title(true) : null),
             ),
           ),
         ),

@@ -3,22 +3,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/rbac_page_keys.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
+import '../../../core/theme/app_page_transitions.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/shift_provider.dart';
 import '../../providers/rbac_provider.dart';
 import '../../providers/notifications_provider.dart';
 import '../../widgets/app_menu_tile.dart';
+import '../../widgets/app_semantic_pill.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/crm_card.dart';
-import '../admin/users_page.dart';
+import '../../widgets/ops/ops.dart';
 import '../companies/companies_list_page.dart';
 import '../contacts/contacts_list_page.dart';
 import '../sales/deals_page.dart';
 import '../settings/change_password_page.dart';
 import '../settings/settings_page.dart';
-import '../shifts/shifts_admin_page.dart';
 import 'notification_settings_page.dart';
 import 'help_support_page.dart';
+import '../approvals/approvals_page.dart';
 import '../leave/leave_list_page.dart';
 import '../profile/profile_page.dart';
 
@@ -31,379 +33,302 @@ class MorePage extends ConsumerWidget {
     final user = authState.user;
     final shiftAsync = ref.watch(userProfileShiftProvider);
     final me = ref.watch(rbacMeProvider);
-    final jwtAdmin = ref.watch(isAdminProvider);
     final showContacts = me?.canNavContacts ?? false;
     final showCompanies = me?.canNavCompanies ?? false;
     final showLeave = me?.hasNav(RbacPageKey.leaves) ?? false;
     final showSales = me?.hasNav(RbacPageKey.sales) ?? false;
-    final showHr = jwtAdmin || (me?.hasNav(RbacPageKey.hr) ?? false);
 
-    final bgColor = AppThemeColors.backgroundColor(context);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
     final textTertiary = AppThemeColors.textTertiaryColor(context);
     final cs = Theme.of(context).colorScheme;
-    final primaryColor = cs.primary;
     final errorColor = cs.error;
+    final light = Theme.of(context).brightness == Brightness.light;
+    final moreGrey = const Color(0xFFB0A8C4);
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppThemeColors.appBarTitle(context, 'More'),
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.settings,
+      title: 'More',
+      subtitle: 'Workspace & account',
+      blurScrollEdge: true,
+      heroBottom: _MoreProfileCard(
+        name: user?.name ?? 'User',
+        email: user?.email ?? '',
+        role: (user?.role ?? 'user').toUpperCase(),
+        shiftLine: shiftAsync.maybeWhen(
+          data: (w) => w?.timingDisplayLine.trim() ?? '',
+          orElse: () => '',
+        ),
+        onTap: () {
+          Navigator.push(
+            context,
+            AppPageRoute(builder: (context) => const ProfilePage()),
+          );
+        },
+      ),
       body: ListView(
-        padding: AppThemeColors.pagePaddingAll,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pagePadding,
+          AppSpacing.xl,
+          AppSpacing.pagePadding,
+          120,
+        ),
         children: [
-          CRMCard(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const ProfilePage()),
-              );
-            },
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Row(
-              children: [
-                AvatarWidget(name: user?.name ?? 'User', size: 56),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        user?.name ?? 'User',
-                        style: AppTypography.sectionTitle(context)?.copyWith(
-                              color: textPrimary,
-                            ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        user?.email ?? '',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: textSecondary,
-                            ),
-                      ),
-                      shiftAsync.when(
-                        skipLoadingOnReload: true,
-                        data: (w) {
-                          final line = w?.timingDisplayLine.trim() ?? '';
-                          if (line.isEmpty) return const SizedBox.shrink();
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              line,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: textTertiary,
-                                fontWeight: FontWeight.w500,
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          );
-                        },
-                        loading: () => Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            'Loading shift…',
-                            style: TextStyle(fontSize: 12, color: textTertiary),
-                          ),
-                        ),
-                        error: (e, _) => const SizedBox.shrink(),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: cs.primaryContainer,
-                          borderRadius: BorderRadius.circular(AppRadius.full),
-                        ),
-                        child: Text(
-                          (user?.role ?? 'user').toUpperCase(),
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.4,
-                            color: cs.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(Icons.chevron_right_rounded, color: textTertiary),
-              ],
-            ),
-          ),
-          SizedBox(height: AppThemeColors.sectionGap),
-
           AppMenuSection(
             title: 'Management',
             children: [
-              CRMCard(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    if (showSales)
-                      AppMenuTile(
-                        icon: Icons.handshake_outlined,
-                        title: 'Sales & Deals',
-                        subtitle: 'Pipeline, orders, and renewals',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const DealsPage(),
-                          ),
-                        ),
-                      ),
-                    if (showContacts)
-                      AppMenuTile(
-                        icon: Icons.people_outline,
-                        title: 'Contacts',
-                        subtitle: 'People and relationships',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const ContactsListPage(),
-                          ),
-                        ),
-                      ),
-                    if (showCompanies)
-                      AppMenuTile(
-                        icon: Icons.business_outlined,
-                        title: 'Companies',
-                        subtitle: 'Accounts and organizations',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const CompaniesListPage(),
-                          ),
-                        ),
-                      ),
-                    if (showLeave)
-                      AppMenuTile(
-                        icon: Icons.event_note_outlined,
-                        title: 'Leave',
-                        subtitle: 'Apply and track leave requests',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const LeaveListPage(),
-                          ),
-                        ),
-                      ),
-                    if (showHr) ...[
-                      AppMenuTile(
-                        icon: Icons.group_outlined,
-                        title: 'Users',
-                        subtitle: 'Team directory and roles',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const UsersPage(),
-                          ),
-                        ),
-                      ),
-                      AppMenuTile(
-                        icon: Icons.schedule_outlined,
-                        title: 'Shifts',
-                        subtitle: 'Work schedules and timings',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const ShiftsAdminPage(),
-                          ),
-                        ),
-                      ),
-                    ],
-                    AppMenuTile(
-                      icon: Icons.settings_outlined,
-                      title: 'Settings',
-                      subtitle: 'Theme, profile, and preferences',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const SettingsPage(),
-                        ),
-                      ),
-                      showDivider: false,
-                    ),
-                  ],
+              if (showSales)
+                OpsListCard(
+                  title: 'Sales',
+                  subtitle: 'Funnel and deals',
+                  leading: OpsListCard.iconChip(
+                    context,
+                    icon: Icons.handshake_outlined,
+                    color: light ? moreGrey : cs.primary,
+                  ),
+                  onTap: () => Navigator.push(
+                    context,
+                    AppPageRoute(builder: (_) => const DealsPage()),
+                  ),
+                ),
+              OpsListCard(
+                title: 'Approvals',
+                subtitle: 'Quotes, invoices, bills, and purchase orders',
+                leading: OpsListCard.iconChip(
+                  context,
+                  icon: Icons.fact_check_outlined,
+                  color: light ? moreGrey : cs.primary,
+                ),
+                onTap: () => Navigator.push(
+                  context,
+                  AppPageRoute(builder: (_) => const ApprovalsPage()),
+                ),
+              ),
+              if (showContacts)
+                OpsListCard(
+                  title: 'Contacts',
+                  subtitle: 'People',
+                  leading: OpsListCard.iconChip(
+                    context,
+                    icon: Icons.people_outline,
+                    color: light ? moreGrey : cs.tertiary,
+                  ),
+                  onTap: () => Navigator.push(
+                    context,
+                    AppPageRoute(builder: (_) => const ContactsListPage()),
+                  ),
+                ),
+              if (showCompanies)
+                OpsListCard(
+                  title: 'Companies',
+                  subtitle: 'Accounts',
+                  leading: OpsListCard.iconChip(
+                    context,
+                    icon: Icons.business_outlined,
+                    color: light ? moreGrey : cs.secondary,
+                  ),
+                  onTap: () => Navigator.push(
+                    context,
+                    AppPageRoute(builder: (_) => const CompaniesListPage()),
+                  ),
+                ),
+              if (showLeave)
+                OpsListCard(
+                  title: 'Leave',
+                  subtitle: 'Requests and balances',
+                  leading: OpsListCard.iconChip(
+                    context,
+                    icon: Icons.event_note_outlined,
+                    color: light ? moreGrey : cs.secondary,
+                  ),
+                  onTap: () => Navigator.push(
+                    context,
+                    AppPageRoute(builder: (_) => const LeaveListPage()),
+                  ),
+                ),
+              OpsListCard(
+                title: 'Settings',
+                subtitle: 'Appearance',
+                leading: OpsListCard.iconChip(
+                  context,
+                  icon: Icons.settings_outlined,
+                ),
+                onTap: () => Navigator.push(
+                  context,
+                  AppPageRoute(builder: (_) => const SettingsPage()),
                 ),
               ),
             ],
           ),
           SizedBox(height: AppThemeColors.sectionGap),
-
           AppMenuSection(
             title: 'Account',
             children: [
-              CRMCard(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    AppMenuTile(
-                      icon: Icons.lock_outline,
-                      title: 'Change Password',
-                      subtitle: 'Update your password',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const ChangePasswordPage(),
-                        ),
-                      ),
-                    ),
-                    AppMenuTile(
-                      icon: Icons.notifications_outlined,
-                      title: 'Notifications',
-                      subtitle: 'Manage notification preferences',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const NotificationSettingsPage(),
-                        ),
-                      ),
-                    ),
-                    AppMenuTile(
-                      icon: Icons.help_outline,
-                      title: 'Help & Support',
-                      subtitle: 'Get help using the app',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const HelpSupportPage(),
-                        ),
-                      ),
-                      showDivider: false,
-                    ),
-                  ],
+              OpsListCard(
+                title: 'Change password',
+                leading: OpsListCard.iconChip(
+                  context,
+                  icon: Icons.lock_outline,
+                ),
+                onTap: () => Navigator.push(
+                  context,
+                  AppPageRoute(
+                    builder: (_) => const ChangePasswordPage(),
+                  ),
+                ),
+              ),
+              OpsListCard(
+                title: 'Notification settings',
+                leading: OpsListCard.iconChip(
+                  context,
+                  icon: Icons.notifications_outlined,
+                  color: light ? moreGrey : cs.tertiary,
+                ),
+                onTap: () => Navigator.push(
+                  context,
+                  AppPageRoute(
+                    builder: (_) => const NotificationSettingsPage(),
+                  ),
+                ),
+              ),
+              OpsListCard(
+                title: 'Help',
+                leading: OpsListCard.iconChip(
+                  context,
+                  icon: Icons.help_outline,
+                  color: light ? moreGrey : cs.tertiary,
+                ),
+                onTap: () => Navigator.push(
+                  context,
+                  AppPageRoute(builder: (_) => const HelpSupportPage()),
                 ),
               ),
             ],
           ),
-          SizedBox(height: AppThemeColors.sectionGap),
-
-          AppMenuSection(
-            children: [
-              CRMCard(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    AppMenuTile(
-                      icon: Icons.logout_rounded,
-                      title: 'Logout',
-                      subtitle: 'Sign out of your account',
-                      accent: errorColor,
-                      titleColor: errorColor,
-                      onTap: () async {
-                        final confirmed = await showDialog<bool>(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            title: Text(
-                              'Logout',
-                              style: TextStyle(color: textPrimary),
-                            ),
-                            content: Text(
-                              'Are you sure you want to logout?',
-                              style: TextStyle(color: textSecondary),
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(context, false),
-                                child: Text(
-                                  'Cancel',
-                                  style: TextStyle(color: primaryColor),
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(context, true),
-                                child: Text(
-                                  'Logout',
-                                  style: TextStyle(color: errorColor),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (confirmed == true) {
-                          await ref.read(authProvider.notifier).logout();
-                          ref.invalidate(notificationsProvider);
-                        }
-                      },
-                    ),
-                    AppMenuTile(
-                      icon: Icons.delete_forever_outlined,
-                      title: 'Delete Account',
-                      subtitle: 'Permanently delete your account',
-                      accent: errorColor,
-                      titleColor: errorColor,
-                      showDivider: false,
-                      onTap: () async {
-                        final confirmed = await showDialog<bool>(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            title: Text(
-                              'Delete Account',
-                              style: TextStyle(color: textPrimary),
-                            ),
-                            content: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'This action cannot be undone!',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    color: errorColor,
-                                  ),
-                                ),
-                                const SizedBox(height: AppSpacing.xs),
-                                Text(
-                                  'Deleting your account will:\n• Remove all your data permanently\n• Deactivate your account\n• You will be logged out',
-                                  style: TextStyle(color: textSecondary),
-                                ),
-                              ],
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(context, false),
-                                child: Text(
-                                  'Cancel',
-                                  style: TextStyle(color: primaryColor),
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(context, true),
-                                child: Text(
-                                  'Delete Account',
-                                  style: TextStyle(color: errorColor),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (confirmed == true) {
-                          await ref.read(authProvider.notifier).deleteAccount();
-                          ref.invalidate(notificationsProvider);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: AppThemeColors.sectionGap),
-
+          const SizedBox(height: AppSpacing.lg),
           Center(
             child: Text(
               'Version 1.2.3',
               style: TextStyle(fontSize: 12, color: textTertiary),
             ),
           ),
-          const SizedBox(height: 100),
+          const SizedBox(height: AppSpacing.xs),
+          Center(
+            child: TextButton(
+              onPressed: () async {
+                final confirmed = await showOpsConfirmDialog(
+                  context: context,
+                  title: 'Logout',
+                  message: 'Are you sure you want to logout?',
+                  confirmLabel: 'Logout',
+                  isDestructive: true,
+                );
+                if (confirmed == true) {
+                  await ref.read(authProvider.notifier).logout();
+                  ref.invalidate(notificationsProvider);
+                }
+              },
+              child: Text(
+                'Logout',
+                style: TextStyle(
+                  color: errorColor,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          Center(
+            child: TextButton(
+              onPressed: () async {
+                final confirmed = await showOpsConfirmDialog(
+                  context: context,
+                  title: 'Delete Account',
+                  message:
+                      'This action cannot be undone!\n\nDeleting your account will:\n• Remove all your data permanently\n• Deactivate your account\n• You will be logged out',
+                  confirmLabel: 'Delete Account',
+                  isDestructive: true,
+                );
+                if (confirmed == true) {
+                  await ref.read(authProvider.notifier).deleteAccount();
+                  ref.invalidate(notificationsProvider);
+                }
+              },
+              child: Text(
+                'Delete account',
+                style: TextStyle(
+                  color: errorColor,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MoreProfileCard extends StatelessWidget {
+  const _MoreProfileCard({
+    required this.name,
+    required this.email,
+    required this.role,
+    required this.shiftLine,
+    required this.onTap,
+  });
+
+  final String name;
+  final String email;
+  final String role;
+  final String shiftLine;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final title = ModuleCardFace.title(dark);
+    final subtitle = ModuleCardFace.subtitle(dark);
+    return CRMCard(
+      backgroundColor: ModuleCardFace.face(ModuleKind.settings, dark),
+      onTap: onTap,
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          AvatarWidget(name: name, size: 44),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: title,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                  ),
+                ),
+                if (email.isNotEmpty)
+                  Text(
+                    email,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: subtitle, fontSize: 12),
+                  ),
+                if (shiftLine.isNotEmpty)
+                  Text(
+                    shiftLine,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: subtitle, fontSize: 12),
+                  ),
+                const SizedBox(height: 6),
+                AppSemanticPill(label: role, tone: AppSemanticTone.info),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: title),
         ],
       ),
     );

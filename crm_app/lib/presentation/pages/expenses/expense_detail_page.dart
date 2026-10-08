@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_constants.dart';
-import '../../../core/theme/app_theme_colors.dart';
-import '../../../core/theme/design_tokens.dart';
-import '../../providers/expense_provider.dart';
 import '../../../core/constants/rbac_page_keys.dart';
+import '../../../core/theme/app_page_transitions.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../data/models/expense_model.dart';
+import '../../providers/expense_provider.dart';
 import '../../providers/rbac_provider.dart';
 import '../../widgets/crm_card.dart';
+import '../../widgets/ops/ops.dart';
 import '../../widgets/status_badge.dart';
-import '../../widgets/loading_widget.dart';
-import '../../widgets/error_widget.dart' as app_widgets;
 import 'expense_form_page.dart';
 
 class ExpenseDetailPage extends ConsumerWidget {
@@ -21,339 +21,311 @@ class ExpenseDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isAdmin = ref.watch(rbacModuleAdminProvider(RbacPageKey.expenses));
     final expenseAsync = ref.watch(expenseDetailProvider(expenseId));
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = ModuleCardFace.title(dark);
+    final muted = ModuleCardFace.subtitle(dark);
+    final mark = ModuleCardFace.mark(ModuleKind.expenses, dark);
 
-    final bgColor = AppThemeColors.backgroundColor(context);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final textTertiary = AppThemeColors.textTertiaryColor(context);
-    final borderColor = AppThemeColors.borderColor(context);
-    final cs = Theme.of(context).colorScheme;
-    final primaryColor = cs.primary;
-    final errorColor = cs.error;
-
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Expense Details',
-        actions: [
-          if (isAdmin)
-            IconButton(
-              tooltip: 'Edit expense',
-              icon: const Icon(Icons.edit),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => ExpenseFormPage(expenseId: expenseId),
-                  ),
-                );
-              },
+    return ModuleScope(
+      kind: ModuleKind.expenses,
+      child: DefaultTextStyle(
+        style: uiTextStyle(color: ink, fontSize: 13),
+        child: expenseAsync.when(
+        loading: () => const Padding(
+          padding: EdgeInsets.symmetric(vertical: 36),
+          child: Center(
+            child: SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2),
             ),
-          IconButton(
-            tooltip: 'Delete expense',
-            icon: Icon(Icons.delete, color: errorColor),
-            onPressed: () => _showDeleteDialog(context, ref),
           ),
-        ],
-      ),
-      body: expenseAsync.when(
-        data: (expense) => SingleChildScrollView(
-          padding: AppThemeColors.pagePaddingAll,
+        ),
+        error: (error, _) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header Card
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                decoration: AppThemeColors.heroSurface(context),
-                child: Column(
-                  children: [
-                    AppThemeColors.iconChip(
-                      context,
-                      icon: Icons.receipt_long,
-                      accent: primaryColor,
-                      size: 64,
-                      iconSize: 32,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      expense.company?.name ?? 'No company',
-                      style: TextStyle(
-                        fontSize: 20,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Could not load this conveyance',
+                      style: uiTextStyle(
+                        color: ink,
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
-                        color: textPrimary,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      expense.formattedAmount,
-                      style: TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                        color: primaryColor,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    StatusBadge(status: expense.status, type: 'expense'),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-
-              // Details Card
-              CRMCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Details',
-                      style: AppTypography.sectionTitle(context)?.copyWith(
-                            color: textPrimary,
-                          ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    _buildDetailRow(
-                      icon: Icons.calendar_today_outlined,
-                      label: 'Date',
-                      value: expense.date != null
-                          ? '${expense.date!.day}/${expense.date!.month}/${expense.date!.year}'
-                          : 'Not set',
-                      textPrimary: textPrimary,
-                      textSecondary: textSecondary,
-                      textTertiary: textTertiary,
-                    ),
-                    _buildDivider(borderColor),
-                    _buildDetailRow(
-                      icon: Icons.location_on_outlined,
-                      label: 'From',
-                      value: expense.fromLocation ?? 'Not set',
-                      textPrimary: textPrimary,
-                      textSecondary: textSecondary,
-                      textTertiary: textTertiary,
-                    ),
-                    _buildDivider(borderColor),
-                    _buildDetailRow(
-                      icon: Icons.location_on,
-                      label: 'To',
-                      value: expense.toLocation ?? 'Not set',
-                      textPrimary: textPrimary,
-                      textSecondary: textSecondary,
-                      textTertiary: textTertiary,
-                    ),
-                    _buildDivider(borderColor),
-                    _buildDetailRow(
-                      icon: Icons.directions_car_outlined,
-                      label: 'Trip Type',
-                      value: expense.tripType != null
-                          ? expense.tripType!.replaceAll('_', ' ').toUpperCase()
-                          : 'Not set',
-                      textPrimary: textPrimary,
-                      textSecondary: textSecondary,
-                      textTertiary: textTertiary,
-                    ),
-                    if (expense.tripType == 'round_trip' &&
-                        expense.amountReturn != null) ...[
-                      _buildDivider(borderColor),
-                      _buildDetailRow(
-                        icon: Icons.money_outlined,
-                        label: 'Return Amount',
-                        value:
-                            '${AppConstants.currencySymbol}'
-                            '${expense.amountReturn!.toStringAsFixed(2)}',
-                        textPrimary: textPrimary,
-                        textSecondary: textSecondary,
-                        textTertiary: textTertiary,
-                      ),
-                    ],
-                    if (expense.amountReturn != null) ...[
-                      _buildDivider(borderColor),
-                      _buildDetailRow(
-                        icon: Icons.account_balance_wallet_outlined,
-                        label: 'Total Amount',
-                        value: expense.formattedTotalAmount,
-                        textPrimary: textPrimary,
-                        textSecondary: textSecondary,
-                        textTertiary: textTertiary,
-                        isHighlighted: true,
-                        highlightColor: primaryColor,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-
-              // Purpose: API catalog name + optional notes (purpose field)
-              if ((expense.purposeName != null &&
-                      expense.purposeName!.trim().isNotEmpty) ||
-                  (expense.purpose != null &&
-                      expense.purpose!.trim().isNotEmpty))
-                CRMCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Purpose',
-                        style: AppTypography.sectionTitle(context)?.copyWith(
-                              color: textPrimary,
-                            ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      if (expense.purposeName != null &&
-                          expense.purposeName!.trim().isNotEmpty)
-                        Text(
-                          expense.purposeName!.trim(),
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                            color: textPrimary,
-                          ),
-                        ),
-                      if (expense.purpose != null &&
-                          expense.purpose!.trim().isNotEmpty) ...[
-                        if (expense.purposeName != null &&
-                            expense.purposeName!.trim().isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: AppSpacing.xs),
-                            child: Text(
-                              'Notes',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: textTertiary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        Padding(
-                          padding: EdgeInsets.only(
-                            top: expense.purposeName != null &&
-                                    expense.purposeName!.trim().isNotEmpty
-                                ? AppSpacing.xxs
-                                : 0,
-                          ),
-                          child: Text(
-                            expense.purpose!.trim(),
-                            style: TextStyle(fontSize: 14, color: textSecondary),
-                          ),
-                        ),
-                      ],
-                    ],
                   ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: Icon(Icons.close_rounded, color: ink),
+                  ),
+                ],
+              ),
+              Text(
+                error.toString(),
+                style: uiTextStyle(
+                  color: muted,
+                  fontSize: 13,
+                  height: 1.35,
                 ),
-              const SizedBox(height: AppSpacing.md),
-
-              // Created Info
-              CRMCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Created Info',
-                      style: AppTypography.sectionTitle(context)?.copyWith(
-                            color: textPrimary,
-                          ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    if (expense.createdByUser != null)
-                      Text(
-                        'By: ${expense.createdByUser!.name}',
-                        style: TextStyle(fontSize: 14, color: textSecondary),
-                      ),
-                    if (expense.createdAt != null) ...[
-                      const SizedBox(height: AppSpacing.xxs),
-                      Text(
-                        'On: ${expense.createdAt!.day}/${expense.createdAt!.month}/${expense.createdAt!.year}',
-                        style: TextStyle(fontSize: 14, color: textSecondary),
-                      ),
-                    ],
-                  ],
-                ),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => ref.refresh(expenseDetailProvider(expenseId)),
+                child: const Text('Retry'),
               ),
             ],
           ),
         ),
-        loading: () => const DetailSkeleton(),
-        error: (error, _) => app_widgets.ErrorWidget(
-          message: error.toString(),
-          onRetry: () => ref.refresh(expenseDetailProvider(expenseId)),
+        data: (expense) => _DetailBody(
+          expense: expense,
+          ink: ink,
+          muted: muted,
+          mark: mark,
+          isAdmin: isAdmin,
+          onEdit: () {
+            Navigator.push(
+              context,
+              AppPageRoute(
+                builder: (_) => ExpenseFormPage(expenseId: expenseId),
+              ),
+            );
+          },
+          onDelete: () => _showDeleteDialog(context, ref),
         ),
       ),
-    );
-  }
-
-  Widget _buildDetailRow({
-    required IconData icon,
-    required String label,
-    required String value,
-    required Color textPrimary,
-    required Color textSecondary,
-    required Color textTertiary,
-    bool isHighlighted = false,
-    Color? highlightColor,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-      child: Row(
-        children: [
-          Icon(icon, size: 20, color: textTertiary),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 14, color: textSecondary),
-            ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: isHighlighted ? FontWeight.w600 : FontWeight.normal,
-              color: isHighlighted ? highlightColor : textPrimary,
-            ),
-          ),
-        ],
       ),
     );
   }
 
-  Widget _buildDivider(Color borderColor) {
-    return Divider(color: borderColor, height: 1);
-  }
-
-  void _showDeleteDialog(BuildContext context, WidgetRef ref) {
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final cs = Theme.of(context).colorScheme;
-
-    showDialog(
+  Future<void> _showDeleteDialog(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showOpsConfirmDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete Expense', style: TextStyle(color: textPrimary)),
-        content: Text(
-          'Are you sure you want to delete this expense? This action cannot be undone.',
-          style: TextStyle(color: textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Cancel', style: TextStyle(color: textSecondary)),
+      title: 'Delete conveyance',
+      message:
+          'Are you sure you want to delete this conveyance? This action cannot be undone.',
+      confirmLabel: 'Delete',
+      isDestructive: true,
+    );
+    if (confirmed != true) return;
+    await ref.read(expensesProvider.notifier).deleteExpense(expenseId);
+    if (context.mounted) {
+      Navigator.pop(context);
+    }
+  }
+}
+
+class _DetailBody extends StatelessWidget {
+  const _DetailBody({
+    required this.expense,
+    required this.ink,
+    required this.muted,
+    required this.mark,
+    required this.isAdmin,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final Expense expense;
+  final Color ink;
+  final Color muted;
+  final Color mark;
+  final bool isAdmin;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final company = expense.company?.name.trim() ?? '';
+    final purposeName = expense.purposeName?.trim() ?? '';
+    final notes = expense.purpose?.trim() ?? '';
+    final purpose = purposeName.isNotEmpty
+        ? purposeName
+        : (notes.isNotEmpty ? notes : 'Not set');
+    final showNotes =
+        purposeName.isNotEmpty && notes.isNotEmpty && notes != purposeName;
+    final who = expense.createdByUser?.name.trim();
+    final when = expense.date;
+    final dateLabel = when == null
+        ? 'Not set'
+        : '${when.day}/${when.month}/${when.year}';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 12, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: Icon(Icons.close_rounded, color: ink),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: mark,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            company.isEmpty ? 'Conveyance' : company,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: uiTextStyle(
+                              color: ink,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16),
+                      child: Text(
+                        expense.formattedAmount,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: uiTextStyle(color: muted, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusBadge(
+                status: expense.status,
+                type: 'expense',
+                compact: true,
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(context); // Close dialog
-              await ref
-                  .read(expensesProvider.notifier)
-                  .deleteExpense(expenseId);
-              if (context.mounted) {
-                Navigator.pop(context); // Go back to list
-              }
-            },
-            child: Text('Delete', style: TextStyle(color: cs.error)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 4, 10),
+            child: Text(
+              _routeLine(expense.fromLocation, expense.toLocation),
+              style: uiTextStyle(
+                color: ink,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                height: 1.25,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 16, right: 4),
+            child: OpsCapsuleWrap(
+              children: [
+                OpsCapsule(
+                  icon: Icons.apartment_rounded,
+                  label: 'Company',
+                  value: company.isEmpty ? 'Not set' : company,
+                  filled: company.isNotEmpty,
+                ),
+                OpsCapsule(
+                  icon: Icons.event_rounded,
+                  label: 'Date',
+                  value: dateLabel,
+                  filled: when != null,
+                ),
+                OpsCapsule(
+                  icon: Icons.alt_route_rounded,
+                  label: 'Trip',
+                  value: _tripTypeLabel(expense.tripType),
+                  filled: expense.tripType != null,
+                ),
+                OpsCapsule(
+                  icon: Icons.flag_outlined,
+                  label: 'Purpose',
+                  value: purpose,
+                  filled: purpose != 'Not set',
+                ),
+                OpsCapsule(
+                  icon: Icons.person_outline,
+                  label: 'By',
+                  value: (who != null && who.isNotEmpty) ? who : 'Unknown',
+                  filled: who != null && who.isNotEmpty,
+                ),
+                if (expense.tripType == 'round_trip' &&
+                    expense.amountReturn != null)
+                  OpsCapsule(
+                    icon: Icons.payments_outlined,
+                    label: 'Return',
+                    value:
+                        '${AppConstants.currencySymbol}${expense.amountReturn!.toStringAsFixed(2)}',
+                    filled: true,
+                  ),
+              ],
+            ),
+          ),
+          if (showNotes)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+              child: Text(
+                notes,
+                style: uiTextStyle(
+                  color: muted,
+                  fontSize: 13,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(left: 8, top: 4),
+            child: Row(
+              children: [
+                if (isAdmin)
+                  TextButton(
+                    onPressed: onEdit,
+                    child: const Text('Edit'),
+                  ),
+                TextButton(
+                  onPressed: onDelete,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                  ),
+                  child: const Text('Delete'),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
+  }
+
+  String _routeLine(String? from, String? to) {
+    final start = from?.trim() ?? '';
+    final end = to?.trim() ?? '';
+    if (start.isEmpty && end.isEmpty) return 'Route not set';
+    return '${start.isEmpty ? '—' : start} → ${end.isEmpty ? '—' : end}';
+  }
+
+  String _tripTypeLabel(String? tripType) {
+    switch (tripType) {
+      case 'single_trip':
+        return 'Single';
+      case 'round_trip':
+        return 'Round';
+      default:
+        return 'Not set';
+    }
   }
 }

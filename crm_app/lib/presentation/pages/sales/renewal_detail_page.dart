@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_page_transitions.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../data/models/renewal_model.dart';
 import '../../../data/repositories/renewal_repository.dart';
 import '../../widgets/crm_card.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/error_widget.dart' as app_widgets;
+import '../../widgets/ops/ops.dart';
 import 'renewal_form_page.dart';
 
 class RenewalDetailPage extends ConsumerStatefulWidget {
@@ -55,31 +58,31 @@ class _RenewalDetailPageState extends ConsumerState<RenewalDetailPage> {
   Widget build(BuildContext context) {
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
 
-    return Scaffold(
-      backgroundColor: AppThemeColors.backgroundColor(context),
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Renewal',
-        actions: _renewal != null
-            ? [
-                IconButton(
-                  tooltip: 'Edit renewal',
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: () async {
-                    final saved = await Navigator.push<bool>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            RenewalFormPage(renewal: _renewal!),
-                      ),
-                    );
-                    if (saved == true && mounted) await _load();
-                  },
-                ),
-              ]
-            : null,
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.sales,
+      title: 'Renewal',
+      heroLeading: IconButton(
+        tooltip: 'Back',
+        icon: Icon(Icons.arrow_back, color: onHero),
+        onPressed: () => Navigator.pop(context),
       ),
+      heroTrailing: _renewal == null
+          ? null
+          : IconButton(
+              tooltip: 'Edit renewal',
+              icon: Icon(Icons.edit_outlined, color: onHero),
+              onPressed: () async {
+                final saved = await Navigator.push<bool>(
+                  context,
+                  AppPageRoute(
+                    builder: (context) => RenewalFormPage(renewal: _renewal!),
+                  ),
+                );
+                if (saved == true && mounted) await _load();
+              },
+            ),
       body: _loading
           ? const LoadingWidget()
           : _error != null

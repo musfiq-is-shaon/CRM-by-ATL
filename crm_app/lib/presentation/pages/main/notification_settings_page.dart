@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/models/task_model.dart';
 import '../../../core/services/attendance_reminder_controller.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/task_provider.dart';
 import '../../widgets/crm_card.dart';
+import '../../widgets/ops/ops.dart';
 import 'reminder_reliability_guide_page.dart';
+import '../../../core/theme/app_page_transitions.dart';
 
 Future<void> _rescheduleTasksAndShiftAlerts(WidgetRef ref, List<Task> tasks) async {
   await ref.read(notificationSettingsProvider.notifier).rescheduleNotifications(tasks);
@@ -23,262 +26,106 @@ class NotificationSettingsPage extends ConsumerWidget {
     final settingsNotifier = ref.read(notificationSettingsProvider.notifier);
     final tasksState = ref.watch(tasksProvider);
 
-    final bgColor = AppThemeColors.backgroundColor(context);
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final primaryColor = Theme.of(context).colorScheme.primary;
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppThemeColors.appBarTitle(context, 'Notification Settings'),
+    Future<void> chooseLead(int days) async {
+      if (!settings.enabled) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Turn on notifications above to use these options.'),
+            ),
+          );
+        }
+        return;
+      }
+      await settingsNotifier.setDaysBefore(days);
+      await _rescheduleTasksAndShiftAlerts(ref, tasksState.tasks);
+    }
+
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.utility,
+      title: 'Notification settings',
+      heroLeading: IconButton(
+        tooltip: 'Back',
+        icon: Icon(Icons.arrow_back, color: onHero),
+        onPressed: () => Navigator.pop(context),
+      ),
       body: ListView(
         padding: AppThemeColors.pagePaddingAll,
         children: [
-          // Enable/Disable Notifications Section
-          _buildSection(
-            title: 'Notifications',
-            textPrimary: textPrimary,
-            textSecondary: textSecondary,
-            children: [
-              Padding(
-                padding: AppThemeColors.cardRowPadding,
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: primaryColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        Icons.notifications_outlined,
-                        color: primaryColor,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Enable Notifications',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w500,
-                              color: textPrimary,
-                            ),
-                          ),
-                          Text(
-                            'Turn this on to choose reminder timing and allow the system permission prompt. Task deadlines, shift check-in reminders, and server push (Firebase) when configured.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Switch.adaptive(
-                      value: settings.enabled,
-                      onChanged: (value) async {
-                        await settingsNotifier.setEnabled(value);
-                        await _rescheduleTasksAndShiftAlerts(
-                          ref,
-                          tasksState.tasks,
-                        );
-                      },
-                      activeThumbColor: primaryColor,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: AppThemeColors.sectionGap),
-
-          // Notification Timing Section
-          _buildSection(
-            title: 'When to notify',
-            textPrimary: textPrimary,
-            textSecondary: textSecondary,
-            children: [
-              _buildTimingOption(
-                title: 'On due date',
-                subtitle: 'Get notified when the task is due today',
-                value: 0,
-                selectedValue: settings.daysBefore,
-                onTap: () async {
-                  if (!settings.enabled) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Turn on notifications above to use these options.'),
-                        ),
-                      );
-                    }
-                    return;
-                  }
-                  await settingsNotifier.setDaysBefore(0);
-                  await _rescheduleTasksAndShiftAlerts(ref, tasksState.tasks);
-                },
-                textPrimary: textPrimary,
-                textSecondary: textSecondary,
-                primaryColor: primaryColor,
-              ),
-              Divider(height: 1, color: AppThemeColors.borderColor(context)),
-              _buildTimingOption(
-                title: '1 day before',
-                subtitle: 'Get notified one day before the deadline',
-                value: 1,
-                selectedValue: settings.daysBefore,
-                onTap: () async {
-                  if (!settings.enabled) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Turn on notifications above to use these options.'),
-                        ),
-                      );
-                    }
-                    return;
-                  }
-                  await settingsNotifier.setDaysBefore(1);
-                  await _rescheduleTasksAndShiftAlerts(ref, tasksState.tasks);
-                },
-                textPrimary: textPrimary,
-                textSecondary: textSecondary,
-                primaryColor: primaryColor,
-              ),
-              Divider(height: 1, color: AppThemeColors.borderColor(context)),
-              _buildTimingOption(
-                title: '3 days before',
-                subtitle: 'Get notified three days before the deadline',
-                value: 3,
-                selectedValue: settings.daysBefore,
-                onTap: () async {
-                  if (!settings.enabled) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Turn on notifications above to use these options.'),
-                        ),
-                      );
-                    }
-                    return;
-                  }
-                  await settingsNotifier.setDaysBefore(3);
-                  await _rescheduleTasksAndShiftAlerts(ref, tasksState.tasks);
-                },
-                textPrimary: textPrimary,
-                textSecondary: textSecondary,
-                primaryColor: primaryColor,
-              ),
-              Divider(height: 1, color: AppThemeColors.borderColor(context)),
-              _buildTimingOption(
-                title: '7 days before',
-                subtitle: 'Get notified one week before the deadline',
-                value: 7,
-                selectedValue: settings.daysBefore,
-                onTap: () async {
-                  if (!settings.enabled) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Turn on notifications above to use these options.'),
-                        ),
-                      );
-                    }
-                    return;
-                  }
-                  await settingsNotifier.setDaysBefore(7);
-                  await _rescheduleTasksAndShiftAlerts(ref, tasksState.tasks);
-                },
-                textPrimary: textPrimary,
-                textSecondary: textSecondary,
-                primaryColor: primaryColor,
-              ),
-            ],
-          ),
-          SizedBox(height: AppThemeColors.sectionGap),
-
-          // Info Card
           CRMCard(
-            child: Padding(
-              padding: AppThemeColors.cardInsetPadding,
-              child: Row(
-                children: [
-                  Icon(Icons.info_outline, color: primaryColor, size: 20),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Task alerts use your timing below. Shift check-in reminders notify 15 minutes before your shift, at shift start, and again 15 minutes after start (late threshold) when you have an assigned shift. '
-                      'On Android 12 or newer, allow Alarms & reminders for this app; otherwise the system may delay or merge reminders when the app is not running.',
-                      style: TextStyle(fontSize: 13, color: textSecondary),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SizedBox(height: AppThemeColors.sectionGap),
-          CRMCard(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (context) =>
-                          const ReminderReliabilityGuidePage(),
-                    ),
-                  );
-                },
-                borderRadius: BorderRadius.circular(12),
-                child: Padding(
-                  padding: AppThemeColors.cardInsetPadding,
-                  child: Row(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        Icons.smartphone_outlined,
-                        color: primaryColor,
-                        size: 22,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Reminders late or missing?',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Step-by-step for Samsung, Xiaomi, OPPO, vivo, Huawei, Pixel, and more',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: textSecondary,
-                              ),
-                            ),
-                          ],
+                      Text(
+                        'Enable notifications',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
                         ),
                       ),
-                      Icon(Icons.chevron_right, color: textSecondary),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Turn this on to pick a lead time and allow the system prompt. Task deadlines and shift check-in alerts follow this switch.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.35,
+                          color: textSecondary,
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ),
+                Switch.adaptive(
+                  value: settings.enabled,
+                  onChanged: (value) async {
+                    await settingsNotifier.setEnabled(value);
+                    await _rescheduleTasksAndShiftAlerts(
+                      ref,
+                      tasksState.tasks,
+                    );
+                  },
+                  activeThumbColor: primaryColor,
+                ),
+              ],
             ),
           ),
           SizedBox(height: AppThemeColors.sectionGap),
-
-          // Test Notification Button
+          OpsChoiceTiles<int>(
+            value: settings.daysBefore,
+            onChanged: chooseLead,
+            items: const [
+              OpsChoiceItem(
+                value: 0,
+                label: 'Due date',
+                subtitle: 'Notify on the day the task is due',
+              ),
+              OpsChoiceItem(
+                value: 1,
+                label: '1 day',
+                subtitle: 'One day before the due date',
+              ),
+              OpsChoiceItem(
+                value: 3,
+                label: '3 days',
+                subtitle: 'Three days before the due date',
+              ),
+              OpsChoiceItem(
+                value: 7,
+                label: '7 days',
+                subtitle: 'One week before the due date',
+              ),
+            ],
+          ),
+          SizedBox(height: AppThemeColors.sectionGap),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
@@ -288,7 +135,7 @@ class NotificationSettingsPage extends ConsumerWidget {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
-                          'Turn on “Enable Notifications” first, then allow alerts when the system asks.',
+                          'Turn on notifications first, then allow alerts when the system asks.',
                         ),
                         duration: Duration(seconds: 3),
                       ),
@@ -322,96 +169,70 @@ class NotificationSettingsPage extends ConsumerWidget {
                 }
               },
               icon: const Icon(Icons.notifications_active),
-              label: const Text('Test Notification'),
+              label: const Text('Test notification'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: primaryColor,
-                foregroundColor:
-                    Theme.of(context).colorScheme.onPrimary,
+                foregroundColor: Theme.of(context).colorScheme.onPrimary,
                 padding: const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSection({
-    required String title,
-    required List<Widget> children,
-    Color? textPrimary,
-    Color? textSecondary,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: AppThemeColors.sectionHeaderLabelPadding,
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: textSecondary,
+          SizedBox(height: AppThemeColors.sectionGap),
+          CRMCard(
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    AppPageRoute<void>(
+                      builder: (context) =>
+                          const ReminderReliabilityGuidePage(),
+                    ),
+                  );
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: AppThemeColors.cardInsetPadding,
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.smartphone_outlined,
+                        color: primaryColor,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Reminders late or missing?',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Open the reminder help guide',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(Icons.chevron_right, color: textSecondary),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-        CRMCard(
-          padding: EdgeInsets.zero,
-          child: Column(children: children),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTimingOption({
-    required String title,
-    required String subtitle,
-    required int value,
-    required int selectedValue,
-    required VoidCallback onTap,
-    Color? textPrimary,
-    Color? textSecondary,
-    Color? primaryColor,
-  }) {
-    final isSelected = value == selectedValue;
-
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: AppThemeColors.cardRowPadding,
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(fontSize: 12, color: textSecondary),
-                  ),
-                ],
-              ),
-            ),
-            if (isSelected)
-              Icon(Icons.check_circle, color: primaryColor, size: 22)
-            else
-              Icon(
-                Icons.circle_outlined,
-                color: textSecondary?.withValues(alpha: 0.3),
-                size: 22,
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }

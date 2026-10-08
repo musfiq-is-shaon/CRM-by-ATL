@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../providers/attendance_provider.dart';
+import '../../widgets/ops/ops.dart';
 import 'widgets/records_list.dart';
 
 class AttendanceRecordsPage extends ConsumerStatefulWidget {
@@ -31,17 +32,17 @@ class _AttendanceRecordsPageState extends ConsumerState<AttendanceRecordsPage> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(attendanceProvider);
-    final surfaceColor = AppThemeColors.surfaceColor(context);
 
-    return Scaffold(
-      backgroundColor: surfaceColor,
-      appBar: AppThemeColors.appBarTitle(context, 'Attendance Records'),
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.attendance,
+      title: 'Attendance Records',
+      subtitle: 'History & check-ins',
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: AppThemeColors.pagePaddingAll,
-          child: RecordsList(state: state),
+          child: RecordsList(state: state, showHeading: false),
         ),
       ),
     );

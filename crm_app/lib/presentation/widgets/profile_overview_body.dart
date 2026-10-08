@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme/app_page_transitions.dart';
 import '../../core/theme/app_theme_colors.dart';
 import '../pages/settings/company_profile_edit_page.dart';
 import '../pages/settings/edit_profile_page.dart';
@@ -7,8 +8,8 @@ import '../providers/auth_provider.dart';
 import '../providers/shift_provider.dart';
 import '../providers/rbac_provider.dart' show companyProfileEditAllowedProvider;
 import '../providers/company_profile_provider.dart';
+import 'avatar_widget.dart';
 import 'crm_card.dart';
-import 'loading_widget.dart';
 
 /// User + company sections for the Profile screen.
 class ProfileOverviewBody extends ConsumerStatefulWidget {
@@ -49,97 +50,37 @@ class _ProfileOverviewBodyState extends ConsumerState<ProfileOverviewBody> {
 
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final primaryColor = Theme.of(context).colorScheme.primary;
 
     final profileName = user?.name ?? 'User';
     final email = _dash(user?.email);
-    final role = (user?.role ?? 'user').toUpperCase();
+    final phone = _dash(user?.phone);
+    final role = user?.role ?? 'user';
     final shiftAsync = ref.watch(userProfileShiftProvider);
-
-    if (companyState.isLoading && company == null) {
-      return const ProfileSkeleton();
-    }
+    final shiftLabel = shiftAsync.when(
+      skipLoadingOnReload: true,
+      data: (w) => w?.timingDisplayLine ?? 'No shift assigned',
+      loading: () => 'Loading shift…',
+      error: (_, _) => 'Shift unavailable',
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _profileHeroHeader(
+        _identityBlock(
           context: context,
           profileName: profileName,
-          email: email,
           role: role,
-          companyName: company?.name?.isNotEmpty == true
-              ? company!.name!
-              : 'No company',
+          shiftLabel: shiftLabel,
+          email: email,
+          phone: phone,
           textPrimary: textPrimary,
           textSecondary: textSecondary,
-          primaryColor: primaryColor,
-        ),
-        const SizedBox(height: 16),
-        _sectionCard(
-          context: context,
-          title: 'Your Profile',
-          subtitle: 'Personal account information',
           onEdit: () async {
             final ok = await Navigator.of(context).push<bool>(
-              MaterialPageRoute(builder: (_) => const EditProfilePage()),
+              AppPageRoute(builder: (_) => const EditProfilePage()),
             );
             if (ok == true && mounted) setState(() {});
           },
-          child: Column(
-            children: [
-              _kvRow('Name', profileName, textPrimary, textSecondary),
-              _kvRow('Email', email, textPrimary, textSecondary),
-              _kvRow('Phone', _dash(user?.phone), textPrimary, textSecondary),
-              _kvRow('Role', user?.role ?? 'user', textPrimary, textSecondary),
-              shiftAsync.when(
-                skipLoadingOnReload: true,
-                data: (w) => _kvRow(
-                  'Work shift',
-                  w?.timingDisplayLine ?? 'No shift assigned',
-                  textPrimary,
-                  textSecondary,
-                ),
-                loading: () => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 92,
-                        child: Text(
-                          'Work shift',
-                          style: TextStyle(
-                            color: textSecondary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: primaryColor,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                error: (e, _) => _kvRow(
-                  'Work shift',
-                  'Could not load',
-                  textPrimary,
-                  textSecondary,
-                ),
-              ),
-            ],
-          ),
         ),
         const SizedBox(height: 16),
         _sectionCard(
@@ -149,7 +90,7 @@ class _ProfileOverviewBodyState extends ConsumerState<ProfileOverviewBody> {
           onEdit: canEditCompanyProfile && company != null
               ? () async {
                   final ok = await Navigator.of(context).push<bool>(
-                    MaterialPageRoute(
+                    AppPageRoute(
                       builder: (_) => CompanyProfileEditPage(initial: company),
                     ),
                   );
@@ -170,250 +111,62 @@ class _ProfileOverviewBodyState extends ConsumerState<ProfileOverviewBody> {
     );
   }
 
-  Widget _profileHeroHeader({
+  Widget _identityBlock({
     required BuildContext context,
     required String profileName,
-    required String email,
     required String role,
-    required String companyName,
+    required String shiftLabel,
+    required String email,
+    required String phone,
     required Color textPrimary,
     required Color textSecondary,
-    required Color primaryColor,
+    required VoidCallback onEdit,
   }) {
-    final surface = AppThemeColors.surfaceColor(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cs = Theme.of(context).colorScheme;
-    final initial =
-        profileName.isNotEmpty ? profileName[0].toUpperCase() : '?';
-
-    // Material You–style diagonal wash: primary → tertiary hint → surface.
-    final washTop = Color.alphaBlend(
-      cs.primary.withValues(alpha: isDark ? 0.34 : 0.22),
-      surface,
-    );
-    final washMid = Color.alphaBlend(
-      cs.tertiary.withValues(alpha: isDark ? 0.18 : 0.12),
-      surface,
-    );
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: Stack(
-        clipBehavior: Clip.none,
+    return CRMCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Positioned(
-            right: -32,
-            top: -40,
-            child: IgnorePointer(
-              child: Container(
-                width: 140,
-                height: 140,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      cs.tertiary.withValues(alpha: isDark ? 0.14 : 0.10),
-                      cs.tertiary.withValues(alpha: 0),
-                    ],
-                  ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AvatarWidget(name: profileName, size: 56),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      profileName,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: textPrimary,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      role,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      shiftLabel,
+                      style: TextStyle(fontSize: 13, color: textSecondary),
+                    ),
+                  ],
                 ),
               ),
-            ),
+              TextButton(onPressed: onEdit, child: const Text('Edit')),
+            ],
           ),
-          Positioned(
-            left: -36,
-            bottom: -24,
-            child: IgnorePointer(
-              child: Container(
-                width: 120,
-                height: 120,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      cs.primary.withValues(alpha: isDark ? 0.12 : 0.08),
-                      cs.primary.withValues(alpha: 0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  washTop,
-                  washMid,
-                  surface,
-                ],
-                stops: const [0.0, 0.48, 1.0],
-              ),
-              border: Border.all(
-                color: cs.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.65),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: cs.shadow.withValues(alpha: isDark ? 0.35 : 0.08),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                  spreadRadius: -2,
-                ),
-              ],
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          cs.primary,
-                          Color.lerp(cs.primary, cs.tertiary, 0.55)!,
-                        ],
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: cs.primary.withValues(alpha: 0.28),
-                          blurRadius: 14,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
-                    ),
-                    child: CircleAvatar(
-                      radius: 32,
-                      backgroundColor: surface,
-                      child: Text(
-                        initial,
-                        style: TextStyle(
-                          color: primaryColor,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 26,
-                          letterSpacing: -0.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Your account',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.6,
-                      color: textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    profileName,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      height: 1.15,
-                      letterSpacing: -0.3,
-                      color: textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.alternate_email_rounded,
-                        size: 16,
-                        color: textSecondary,
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          email,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: textSecondary,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      _heroChip(
-                        icon: Icons.verified_user_outlined,
-                        label: role,
-                        foreground: textPrimary,
-                        background: primaryColor.withValues(alpha: 0.14),
-                        border: primaryColor.withValues(alpha: 0.28),
-                      ),
-                      _heroChip(
-                        icon: Icons.apartment_rounded,
-                        label: companyName,
-                        foreground: textPrimary,
-                        background: cs.secondary.withValues(alpha: 0.16),
-                        border: cs.secondary.withValues(alpha: 0.38),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _heroChip({
-    required IconData icon,
-    required String label,
-    required Color foreground,
-    required Color background,
-    required Color border,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 15, color: foreground.withValues(alpha: 0.85)),
-          const SizedBox(width: 6),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 200),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: foreground,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.2,
-              ),
-            ),
-          ),
+          const SizedBox(height: 12),
+          _kvRow('Email', email, textPrimary, textSecondary),
+          _kvRow('Phone', phone, textPrimary, textSecondary),
         ],
       ),
     );
@@ -511,7 +264,7 @@ class _ProfileOverviewBodyState extends ConsumerState<ProfileOverviewBody> {
                       title,
                       style: TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: textPrimary,
                       ),
                     ),

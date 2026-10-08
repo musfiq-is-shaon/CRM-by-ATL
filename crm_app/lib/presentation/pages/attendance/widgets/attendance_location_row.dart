@@ -25,37 +25,32 @@ class AttendanceLocationRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 20, color: textSecondary),
-        const SizedBox(width: 10),
+        Icon(icon, size: 14, color: textSecondary),
+        const SizedBox(width: 6),
+        Text(
+          caption,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: textSecondary,
+          ),
+        ),
+        const SizedBox(width: 6),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                caption,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: textSecondary,
-                ),
-              ),
-              const SizedBox(height: 2),
-              AttendancePlaceLabel(
-                text: value,
-                textStyle: TextStyle(
-                  fontSize: valueFontSize,
-                  height: 1.3,
-                  fontWeight: FontWeight.w600,
-                  color: textPrimary,
-                ),
-                loadingStyle: TextStyle(
-                  fontSize: valueFontSize,
-                  height: 1.3,
-                  fontWeight: FontWeight.w500,
-                  color: textSecondary,
-                ),
-              ),
-            ],
+          child: AttendancePlaceLabel(
+            text: value,
+            textStyle: TextStyle(
+              fontSize: valueFontSize,
+              height: 1.2,
+              fontWeight: FontWeight.w600,
+              color: textPrimary,
+            ),
+            loadingStyle: TextStyle(
+              fontSize: valueFontSize,
+              height: 1.2,
+              fontWeight: FontWeight.w500,
+              color: textSecondary,
+            ),
           ),
         ),
       ],

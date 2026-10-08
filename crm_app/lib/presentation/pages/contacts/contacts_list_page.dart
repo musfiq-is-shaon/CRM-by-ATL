@@ -6,18 +6,18 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/utils/async_load_helper.dart';
 import '../../../core/constants/rbac_page_keys.dart';
 import '../../../core/theme/app_theme_colors.dart';
-import '../../../core/theme/design_tokens.dart';
+import '../../../core/theme/app_page_transitions.dart';
 import '../../../data/models/company_model.dart';
 import '../../providers/contact_provider.dart';
 import '../../providers/rbac_provider.dart'
     show rbacAccessDigestProvider, rbacModuleAdminProvider;
 import '../../providers/company_provider.dart';
-import '../../widgets/crm_card.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/searchable_dropdown.dart';
 import '../../widgets/app_search_filter_bar.dart';
 import '../../widgets/list_page_state.dart';
+import '../../widgets/ops/ops.dart';
 import 'business_card_scan_flow.dart';
 import 'contact_detail_page.dart';
 
@@ -66,36 +66,33 @@ class _ContactsListPageState extends ConsumerState<ContactsListPage> {
       },
     );
 
-    final bgColor = AppThemeColors.backgroundColor(context);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
     final cs = Theme.of(context).colorScheme;
     final primaryColor = cs.primary;
     final secondaryColor = cs.tertiary;
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Contacts',
-        actions: [
-          IconButton(
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.contacts,
+      title: 'Contacts',
+      subtitle: 'People',
+      heroTrailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          OpsModuleScaffold.heroIconButton(
+            context: context,
+            icon: Icons.document_scanner_outlined,
             tooltip: 'Scan business card',
             onPressed: _scanBusinessCard,
-            icon: Icon(Icons.document_scanner_outlined, color: textPrimary),
           ),
-          IconButton(
+          OpsModuleScaffold.heroIconButton(
+            context: context,
+            icon: Icons.add,
             tooltip: 'Add contact',
             onPressed: _openAddContact,
-            icon: Icon(Icons.add, color: textPrimary),
           ),
-        ],
-      ),
-      body: Column(
-        children: [
           AppSearchFilterBar(
             controller: _searchController,
             hintText: 'Search contacts...',
-            padding: AppThemeColors.listHeaderPadding,
+            padding: EdgeInsets.zero,
             onChanged: (value) {
               setState(() {});
               _searchDebounce?.cancel();
@@ -112,8 +109,9 @@ class _ContactsListPageState extends ConsumerState<ContactsListPage> {
             },
             onFilterTap: () => _showFilterDialog(context),
           ),
-          Expanded(
-            child: AsyncScreenView(
+        ],
+      ),
+      body: AsyncScreenView(
               isLoading: contactsState.isLoading,
               isRefreshing: contactsState.isRefreshing,
               hasCachedData: contactsState.contacts.isNotEmpty,
@@ -139,123 +137,90 @@ class _ContactsListPageState extends ConsumerState<ContactsListPage> {
                       contactsState.searchQuery!.isEmpty
                   ? _openAddContact
                   : null,
-              content: RefreshIndicator(
-                onRefresh: () => ref
-                    .read(contactsProvider.notifier)
-                    .loadContacts(refresh: true),
-                child: FadeInContent(
-                  child: ListView.builder(
-                    padding: AppThemeColors.listPagePadding,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: contactsState.filteredContacts.length,
-                    itemBuilder: (context, index) {
-                      final contact = contactsState.filteredContacts[index];
-                      final companyName = contact.companyDisplayName(
-                        companiesState.companies,
-                      );
-                      return Padding(
-                        padding: AppThemeColors.cardListItemMargin,
-                        child: CRMCard(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.cardPadding,
-                              vertical: AppSpacing.md,
+              content: Builder(
+                builder: (context) {
+                  final companies = companiesState.companies;
+                  final sorted = [...contactsState.filteredContacts]..sort(
+                      (a, b) {
+                        final ac = a.companyDisplayName(companies) ?? '';
+                        final bc = b.companyDisplayName(companies) ?? '';
+                        return ac.compareTo(bc);
+                      },
+                    );
+                  return RefreshIndicator(
+                    onRefresh: () => ref
+                        .read(contactsProvider.notifier)
+                        .loadContacts(refresh: true),
+                    child: FadeInContent(
+                      child: ListView.builder(
+                        padding: AppThemeColors.listPagePadding,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        itemCount: sorted.length,
+                        itemBuilder: (context, index) {
+                          final contact = sorted[index];
+                          final companyName = contact.companyDisplayName(
+                            companies,
+                          );
+                          final designation = contact.designation?.trim();
+                          final facts = <String>[
+                            if (designation != null && designation.isNotEmpty)
+                              designation,
+                            companyName ?? 'No company',
+                          ];
+                          return OpsListCard(
+                            staggerIndex: index,
+                            title: contact.name,
+                            subtitle: facts.join(' · '),
+                            leading: AvatarWidget(
+                              name: contact.name,
+                              size: 40,
+                            ),
+                            showChevron: false,
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _ContactActionIcon(
+                                  icon: Icons.phone_outlined,
+                                  color: primaryColor,
+                                  tooltip: 'Call',
+                                  onPressed: contact.mobile != null
+                                      ? () => _makeCall(contact.mobile!)
+                                      : null,
+                                ),
+                                _ContactActionIcon(
+                                  icon: Icons.email_outlined,
+                                  color: secondaryColor,
+                                  tooltip: 'Email',
+                                  onPressed: contact.email != null
+                                      ? () => _sendEmail(contact.email!)
+                                      : null,
+                                ),
+                              ],
                             ),
                             onTap: () {
                               Navigator.push(
                                 context,
-                                MaterialPageRoute(
+                                AppPageRoute(
                                   builder: (context) =>
                                       ContactDetailPage(contactId: contact.id),
                                 ),
                               );
                             },
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                AvatarWidget(
-                                  name: contact.name,
-                                  size: AppSizes.iconChip,
-                                ),
-                                const SizedBox(width: AppSpacing.md),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        contact.name,
-                                        style: AppTypography.cardTitle(context)
-                                            ?.copyWith(color: textPrimary),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      if (contact.designation != null &&
-                                          contact.designation!.isNotEmpty) ...[
-                                        const SizedBox(height: AppSpacing.xs),
-                                        Text(
-                                          contact.designation!,
-                                          style: AppTypography.bodySmall(context),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ],
-                                      if (companyName != null) ...[
-                                        const SizedBox(height: AppSpacing.xs),
-                                        Text(
-                                          companyName,
-                                          style: AppTypography.caption(context),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                                if (contact.mobile != null ||
-                                    contact.email != null) ...[
-                                  const SizedBox(width: AppSpacing.xs),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (contact.mobile != null)
-                                        _ContactActionIcon(
-                                          icon: Icons.phone_outlined,
-                                          color: primaryColor,
-                                          tooltip: 'Call',
-                                          onPressed: () =>
-                                              _makeCall(contact.mobile!),
-                                        ),
-                                      if (contact.email != null)
-                                        _ContactActionIcon(
-                                          icon: Icons.email_outlined,
-                                          color: secondaryColor,
-                                          tooltip: 'Email',
-                                          onPressed: () =>
-                                              _sendEmail(contact.email!),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
-            ),
-        ],
       ),
     );
   }
 
   void _openAddContact() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const ContactFormPage()),
+    showOpsFormSheet(
+      context: context,
+      builder: (_) => const ContactFormPage(),
     );
   }
 
@@ -270,8 +235,9 @@ class _ContactsListPageState extends ConsumerState<ContactsListPage> {
         if (card != null && mounted) {
           await Navigator.push(
             context,
-            MaterialPageRoute(
+            AppPageRoute(
               builder: (context) => ContactFormPage(initialScan: card),
+              fullscreenDialog: true,
             ),
           );
         }
@@ -289,13 +255,8 @@ class _ContactsListPageState extends ConsumerState<ContactsListPage> {
 
     String? selectedCompanyId = contactsState.companyIdFilter;
 
-    showModalBottomSheet(
+    showOpsBottomSheet(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: AppThemeColors.surfaceColor(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (context) => StatefulBuilder(
         builder: (context, setModalState) => Padding(
           padding: EdgeInsets.only(
@@ -429,21 +390,30 @@ class _ContactActionIcon extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String tooltip;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: tooltip,
-      icon: Icon(icon, size: AppSizes.iconChipIcon),
-      color: color,
-      visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(
-        minWidth: 36,
-        minHeight: 36,
+    final enabled = onPressed != null;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: color.withValues(alpha: enabled ? 0.14 : 0.08),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Icon(
+              icon,
+              size: 20,
+              color: enabled ? color : color.withValues(alpha: 0.35),
+            ),
+          ),
+        ),
       ),
-      onPressed: onPressed,
     );
   }
 }

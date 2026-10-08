@@ -4,9 +4,13 @@ import '../../../../core/theme/app_theme_colors.dart';
 import '../../../../core/theme/design_tokens.dart';
 import '../../../providers/attendance_provider.dart';
 import '../../../../data/models/attendance_model.dart';
+import '../../../widgets/app_motion.dart';
+import '../../../widgets/crm_card.dart';
+import '../../../widgets/ops/ops.dart';
+import '../../../widgets/status_badge.dart';
 import 'attendance_location_row.dart';
 
-class RecordsList extends ConsumerWidget {
+class RecordsList extends ConsumerStatefulWidget {
   final AttendanceState state;
 
   /// When embedded in [AttendanceHubPage], hide the duplicate page title.
@@ -15,9 +19,24 @@ class RecordsList extends ConsumerWidget {
   const RecordsList({super.key, required this.state, this.showHeading = true});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RecordsList> createState() => _RecordsListState();
+}
+
+class _RecordsListState extends ConsumerState<RecordsList> {
+  DateTime? _focusDay;
+
+  List<AttendanceRecord> get _visibleRecords {
+    final all = widget.state.records;
+    final day = _focusDay;
+    if (day == null) return all;
+    final key =
+        '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+    return all.where((r) => r.date.startsWith(key)).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final surfaceColor = AppThemeColors.surfaceColor(context);
 
     final periods = ['today', 'week', 'month', 'last_month', 'year'];
 
@@ -26,65 +45,55 @@ class RecordsList extends ConsumerWidget {
       children: [
         Row(
           children: [
-            if (showHeading) ...[
-              Text(
-                'Attendance Records',
-                style: AppTypography.sectionTitle(context)?.copyWith(
-                      color: textPrimary,
-                      fontWeight: FontWeight.bold,
-                    ),
-              ),
-              const Spacer(),
-            ] else ...[
+            if (widget.showHeading)
               Expanded(
                 child: Text(
-                  'Period',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: textPrimary,
-                  ),
+                  'Attendance Records',
+                  style: AppTypography.sectionTitle(context)?.copyWith(
+                        color: textPrimary,
+                        fontWeight: FontWeight.bold,
+                      ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-            ],
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: surfaceColor,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.grey.withValues(alpha: 0.2)),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: state.period,
-                  items: periods
-                      .map(
-                        (p) => DropdownMenuItem(
-                          value: p,
-                          child: Text(_formatPeriod(p)),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) {
-                      ref
-                          .read(attendanceProvider.notifier)
-                          .loadRecords(period: value);
-                    }
-                  },
-                  icon: const Icon(Icons.arrow_drop_down, size: 20),
-                ),
-              ),
+              )
+            else
+              const Spacer(),
+            OpsMenuCapsule<String>(
+              icon: Icons.date_range_rounded,
+              label: 'Period',
+              value: widget.state.period,
+              onChanged: (value) {
+                ref.read(attendanceProvider.notifier).loadRecords(period: value);
+              },
+              options: periods
+                  .map(
+                    (p) => OpsMenuOption(value: p, label: _formatPeriod(p)),
+                  )
+                  .toList(),
             ),
           ],
         ),
         const SizedBox(height: AppSpacing.md),
-        if (state.records.isEmpty)
+        _AttendanceWeekStrip(
+          selected: _focusDay,
+          onSelect: (day) => setState(() {
+            _focusDay = _focusDay != null &&
+                    _focusDay!.year == day.year &&
+                    _focusDay!.month == day.month &&
+                    _focusDay!.day == day.day
+                ? null
+                : day;
+          }),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        if (widget.state.records.isEmpty)
           Center(
             child: Column(
               children: [
-                Icon(Icons.history, size: 64, color: Colors.grey),
+                Icon(
+                  Icons.history,
+                  size: 64,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   'No records found',
@@ -94,8 +103,11 @@ class RecordsList extends ConsumerWidget {
                   ),
                 ),
                 Text(
-                  'for ${state.period}',
-                  style: TextStyle(fontSize: 14, color: Colors.grey),
+                  'for ${widget.state.period}',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: AppThemeColors.textSecondaryColor(context),
+                  ),
                 ),
               ],
             ),
@@ -104,9 +116,9 @@ class RecordsList extends ConsumerWidget {
           ListView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            itemCount: state.records.length,
+            itemCount: _visibleRecords.length,
             itemBuilder: (context, index) {
-              final record = state.records[index];
+              final record = _visibleRecords[index];
               return RecordTile(record: record);
             },
           ),
@@ -135,150 +147,136 @@ class RecordTile extends StatelessWidget {
   const RecordTile({super.key, required this.record, this.userHeader});
 
   Color statusColor(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return switch (record.status) {
-      'present' => cs.tertiary,
-      'late' => cs.secondary,
-      'early_leave' => cs.secondary,
-      'half_day' => cs.primary,
-      'absent' => cs.error,
-      'exempt' => cs.outline,
-      _ => cs.onSurfaceVariant,
-    };
-  }
-
-  IconData getStatusIcon() {
-    return switch (record.status) {
-      'present' => Icons.check_circle,
-      'late' => Icons.warning_amber,
-      'early_leave' => Icons.logout,
-      'half_day' => Icons.schedule,
-      'absent' => Icons.close,
-      'exempt' => Icons.weekend_outlined,
-      _ => Icons.help_outline,
+      'present' => AttendanceCardTone.present(dark),
+      'late' => AttendanceCardTone.lateTone(dark),
+      'early_leave' => StatusInk.foreground(dark, StatusTone.warn),
+      'half_day' => StatusInk.foreground(dark, StatusTone.active),
+      'absent' => AttendanceCardTone.absent(dark),
+      'exempt' => StatusInk.foreground(dark, StatusTone.muted),
+      _ => StatusInk.foreground(dark, StatusTone.muted),
     };
   }
 
   @override
   Widget build(BuildContext context) {
-    final surfaceColor = AppThemeColors.surfaceColor(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final statusColor = this.statusColor(context);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
+    final textPrimary = AttendanceCardTone.title(dark);
+    final textSecondary = AttendanceCardTone.subtitle(dark);
     final locIn = record.locationIn?.trim() ?? '';
     final locOut = record.locationOut?.trim() ?? '';
     final showLocIn = locIn.isNotEmpty && record.checkInTime != null;
     final showLocOut = locOut.isNotEmpty && record.checkOutTime != null;
-    final hasLocations = showLocIn || showLocOut;
+    final statusLabel = _statusLabel(record.status);
+    final chipBg = statusColor.withValues(alpha: dark ? 0.20 : 0.14);
+
+    final hours = record.workingHoursDisplayLabel;
+    final times = [
+      'In ${record.checkInTime != null ? _formatTime(record.checkInTime!) : '--'}',
+      'Out ${record.checkOutTime != null ? _formatTime(record.checkOutTime!) : '--'}',
+      if (hours != null && hours.isNotEmpty) hours,
+    ].join(' · ');
 
     return Container(
-      margin: AppThemeColors.cardListItemMargin,
-      padding: const EdgeInsets.all(AppSpacing.md),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border(left: BorderSide(color: statusColor, width: 4)),
+        color: AttendanceCardTone.face(dark),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AttendanceCardTone.edge(dark)),
       ),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(getStatusIcon(), color: statusColor, size: 24),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (userHeader != null && userHeader!.trim().isNotEmpty) ...[
-                  Text(
-                    userHeader!.trim(),
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                ],
-                Text(
-                  record.date,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  userHeader != null && userHeader!.trim().isNotEmpty
+                      ? userHeader!.trim()
+                      : _friendlyDate(record.date),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 16,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: textPrimary,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    timeChip('In', record.checkInTime),
-                    const SizedBox(width: 16),
-                    timeChip('Out', record.checkOutTime),
-                  ],
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: chipBg,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
-                if (record.workingHoursDisplayLabel != null) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Working hours: ${record.workingHoursDisplayLabel}',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: textPrimary,
-                    ),
+                child: Text(
+                  statusLabel,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 11,
                   ),
-                ],
-                if (hasLocations) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  if (showLocIn)
-                    AttendanceLocationRow(
-                      icon: Icons.login_rounded,
-                      caption: 'Check-in location',
-                      value: locIn,
-                      textPrimary: textPrimary,
-                      textSecondary: textSecondary,
-                    ),
-                  if (showLocIn && showLocOut) const SizedBox(height: AppSpacing.xs),
-                  if (showLocOut)
-                    AttendanceLocationRow(
-                      icon: Icons.logout_rounded,
-                      caption: 'Check-out location',
-                      value: locOut,
-                      textPrimary: textPrimary,
-                      textSecondary: textSecondary,
-                    ),
-                ],
-              ],
-            ),
+                ),
+              ),
+            ],
           ),
+          if (userHeader != null && userHeader!.trim().isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              record.date,
+              style: TextStyle(fontSize: 12, color: textSecondary),
+            ),
+          ],
+          const SizedBox(height: 2),
+          Text(
+            times,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: textSecondary),
+          ),
+          if (showLocIn) ...[
+            const SizedBox(height: 4),
+            AttendanceLocationRow(
+              icon: Icons.login_rounded,
+              caption: 'In',
+              value: locIn,
+              textPrimary: textPrimary,
+              textSecondary: textSecondary,
+              valueFontSize: 12,
+            ),
+          ],
+          if (showLocOut) ...[
+            const SizedBox(height: 2),
+            AttendanceLocationRow(
+              icon: Icons.logout_rounded,
+              caption: 'Out',
+              value: locOut,
+              textPrimary: textPrimary,
+              textSecondary: textSecondary,
+              valueFontSize: 12,
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-Widget timeChip(String label, DateTime? time) {
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-      color: Colors.grey.withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: Column(
-      children: [
-        Text(label, style: const TextStyle(fontSize: 10, color: Colors.grey)),
-        Text(
-          time != null ? _formatTime(time) : '--:--',
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-        ),
-      ],
-    ),
-  );
+String _statusLabel(String status) {
+  return switch (status) {
+    'present' => 'Present',
+    'late' => 'Late',
+    'early_leave' => 'Early leave',
+    'half_day' => 'Half day',
+    'absent' => 'Absent',
+    'exempt' => 'Exempt',
+    'no_shift' => 'No shift',
+    _ => status.replaceAll('_', ' '),
+  };
 }
 
 String _formatTime(DateTime time) {
@@ -288,4 +286,156 @@ String _formatTime(DateTime time) {
   var hour12 = local.hour > 12 ? local.hour - 12 : local.hour;
   if (hour12 == 0) hour12 = 12;
   return '$hour12:$minute $period';
+}
+
+class _AttendanceWeekStrip extends StatelessWidget {
+  const _AttendanceWeekStrip({
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final DateTime? selected;
+  final ValueChanged<DateTime> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final start = now.subtract(Duration(days: now.weekday - 1));
+    final cs = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 64,
+      child: Row(
+        children: [
+          for (var i = 0; i < 7; i++)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: _DayChip(
+                  weekday: _weekdays[i],
+                  day: start.add(Duration(days: i)),
+                  month: _months[start.add(Duration(days: i)).month - 1],
+                  isToday: _sameDay(start.add(Duration(days: i)), now),
+                  selected: selected != null &&
+                      _sameDay(selected!, start.add(Duration(days: i))),
+                  accent: cs.secondary,
+                  onTap: () => onSelect(start.add(Duration(days: i))),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+bool _sameDay(DateTime a, DateTime b) {
+  return a.year == b.year && a.month == b.month && a.day == b.day;
+}
+
+const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+String _friendlyDate(String raw) {
+  final parts = raw.split('-');
+  if (parts.length < 3) return raw;
+  final year = int.tryParse(parts[0]);
+  final month = int.tryParse(parts[1]);
+  final day = int.tryParse(parts[2].split('T').first);
+  if (year == null ||
+      month == null ||
+      day == null ||
+      month < 1 ||
+      month > 12) {
+    return raw;
+  }
+  final date = DateTime(year, month, day);
+  final now = DateTime.now();
+  final weekday = _sameDay(date, now) ? 'Today' : _weekdays[date.weekday - 1];
+  return '$weekday, $day ${_months[month - 1]}';
+}
+
+class _DayChip extends StatelessWidget {
+  const _DayChip({
+    required this.weekday,
+    required this.day,
+    required this.month,
+    required this.isToday,
+    required this.selected,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String weekday;
+  final DateTime day;
+  final String month;
+  final bool isToday;
+  final bool selected;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final ink = selected ? Colors.white : cs.onSurface;
+    final muted = selected ? Colors.white : cs.onSurfaceVariant;
+    return PressableScale(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: AppMotion.fast,
+        curve: AppMotion.standard,
+        decoration: BoxDecoration(
+          color: selected ? accent : cs.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              isToday ? 'Today' : weekday,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                height: 1.1,
+                color: muted,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${day.day}',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                height: 1,
+                color: ink,
+              ),
+            ),
+            Text(
+              month,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                height: 1.1,
+                color: muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -233,18 +233,21 @@ class TasksNotifier extends StateNotifier<TasksState> {
             companiesMap.containsKey(task.companyId)) {
           company = companiesMap[task.companyId];
         }
+        company ??= task.company;
 
         // Get assignToUser from map
         if (task.assignToUserId != null &&
             usersMap.containsKey(task.assignToUserId)) {
           assignToUser = usersMap[task.assignToUserId];
         }
+        assignToUser ??= task.assignToUser;
 
         // Get assignByUser from map
         if (task.assignByUserId != null &&
             usersMap.containsKey(task.assignByUserId)) {
           assignByUser = usersMap[task.assignByUserId];
         }
+        assignByUser ??= task.assignByUser;
 
         return Task(
           id: task.id,
@@ -457,7 +460,7 @@ class TasksNotifier extends StateNotifier<TasksState> {
     );
   }
 
-  Future<void> createTask({
+  Future<Task?> createTask({
     required String title,
     String? note,
     required String companyId,
@@ -482,9 +485,21 @@ class TasksNotifier extends StateNotifier<TasksState> {
 
       // Schedule notifications for the new task
       _scheduleTaskNotifications(state.tasks);
+      return enrichedTask;
     } catch (e) {
       state = state.copyWith(error: e.toString());
+      return null;
     }
+  }
+
+  Future<void> createTaskReminder({
+    required String taskId,
+    required DateTime remindAt,
+  }) {
+    return _taskRepository.createTaskReminder(
+      taskId: taskId,
+      remindAt: remindAt,
+    );
   }
 
   Future<void> updateTask({
@@ -586,14 +601,17 @@ class TasksNotifier extends StateNotifier<TasksState> {
           companiesMap.containsKey(rawTask.companyId)) {
         company = companiesMap[rawTask.companyId];
       }
+      company ??= rawTask.company ?? existing?.company;
       if (rawTask.assignToUserId != null &&
           usersMap.containsKey(rawTask.assignToUserId)) {
         assignToUser = usersMap[rawTask.assignToUserId];
       }
+      assignToUser ??= rawTask.assignToUser ?? existing?.assignToUser;
       if (rawTask.assignByUserId != null &&
           usersMap.containsKey(rawTask.assignByUserId)) {
         assignByUser = usersMap[rawTask.assignByUserId];
       }
+      assignByUser ??= rawTask.assignByUser ?? existing?.assignByUser;
 
       final enrichedTask = Task(
         id: rawTask.id,

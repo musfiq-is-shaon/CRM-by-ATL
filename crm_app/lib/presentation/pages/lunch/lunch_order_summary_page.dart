@@ -13,11 +13,15 @@ import '../../widgets/avatar_widget.dart';
 import '../../widgets/crm_card.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/error_widget.dart' as app_widgets;
+import '../../widgets/ops/ops.dart';
 import 'lunch_hub_chrome.dart';
 import 'lunch_ui_helpers.dart';
 
 class LunchOrderSummaryPage extends ConsumerStatefulWidget {
-  const LunchOrderSummaryPage({super.key});
+  const LunchOrderSummaryPage({super.key, this.embedded = false});
+
+  /// Hub hero owns the PDF action — hide the inner page title.
+  final bool embedded;
 
   @override
   ConsumerState<LunchOrderSummaryPage> createState() =>
@@ -53,10 +57,8 @@ class _LunchOrderSummaryPageState extends ConsumerState<LunchOrderSummaryPage> {
     final to = now.add(const Duration(days: 7));
     final cached = _pollPickerCandidates(ref.read(lunchProvider));
 
-    final selected = await showModalBottomSheet<LunchPoll>(
+    final selected = await showOpsBottomSheet<LunchPoll>(
       context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
       builder: (ctx) => _PollPickerSheet(
         initialPolls: cached,
         loadPolls: () => ref.read(lunchProvider.notifier).loadPollPickerOptions(
@@ -86,6 +88,17 @@ class _LunchOrderSummaryPageState extends ConsumerState<LunchOrderSummaryPage> {
         final bd = b.date ?? DateTime.fromMillisecondsSinceEpoch(0);
         return bd.compareTo(ad);
       });
+  }
+
+  Future<void> _exportPdf(LunchOrderSummary summary) async {
+    try {
+      await exportLunchOrderSummaryPdf(summary);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyErrorMessage(e))),
+      );
+    }
   }
 
   Future<void> _refresh() async {
@@ -195,72 +208,89 @@ class _LunchOrderSummaryPageState extends ConsumerState<LunchOrderSummaryPage> {
       child: ListView(
         padding: AppThemeColors.pagePaddingAll,
         children: [
-          LunchPageTitle(
-            title: 'Order summary',
-            subtitle: poll.date != null
-                ? '${DateFormat('EEE, MMM d, yyyy').format(poll.date!.toLocal())} · ${poll.title}'
-                : poll.title,
-            trailing: [
-              IconButton(
-                onPressed: () async {
-                  try {
-                    await exportLunchOrderSummaryPdf(summary);
-                  } catch (e) {
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(friendlyErrorMessage(e))),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.picture_as_pdf_outlined),
-                tooltip: 'Export PDF',
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _pickPoll,
-                  icon: const Icon(Icons.event_outlined, size: 18),
-                  label: const Text('Choose poll'),
+          if (!widget.embedded)
+            LunchPageTitle(
+              title: 'Order summary',
+              subtitle: poll.date != null
+                  ? DateFormat('EEE, MMM d, yyyy').format(poll.date!.toLocal())
+                  : null,
+              trailing: [
+                IconButton(
+                  onPressed: () => _exportPdf(summary),
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  tooltip: 'Export PDF',
                 ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              lunchPollStatusBadge(poll.effectiveStatus),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(
-                child: _StatCard(
-                  label: 'Office',
-                  value: '${summary.officeOrders}',
-                  color: cs.primary,
+              ],
+            ),
+          CRMCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        poll.title,
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                          height: 1.15,
+                        ),
+                      ),
+                    ),
+                    lunchPollStatusBadge(poll.effectiveStatus),
+                  ],
                 ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: _StatCard(
-                  label: 'Personal',
-                  value: '${summary.personalCount}',
-                  color: cs.secondary,
+                if (poll.date != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    DateFormat('EEE, MMM d, yyyy').format(poll.date!.toLocal()),
+                    style: TextStyle(fontSize: 13, color: textSecondary),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _StatCard(
+                        label: 'Office',
+                        value: '${summary.officeOrders}',
+                        color: cs.primary,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _StatCard(
+                        label: 'Personal',
+                        value: '${summary.personalCount}',
+                        color: cs.secondary,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _StatCard(
+                        label: 'Total',
+                        value: '${summary.totalVotes}',
+                        color: cs.tertiary,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: _StatCard(
-                  label: 'Total votes',
-                  value: '${summary.totalVotes}',
-                  color: cs.tertiary,
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _pickPoll,
+                    icon: const Icon(Icons.event_outlined, size: 18),
+                    label: const Text('Choose poll'),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: AppThemeColors.sectionGap),
-          const AppSectionHeader(title: 'Menu breakdown'),
+          const AppSectionHeader(title: 'Order'),
           const SizedBox(height: AppSpacing.xs),
           if (summary.menuBreakdown.isEmpty)
             CRMCard(
@@ -292,7 +322,7 @@ class _LunchOrderSummaryPageState extends ConsumerState<LunchOrderSummaryPage> {
                       Text(
                         '${row.votes}',
                         style: TextStyle(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           fontSize: 18,
                           color: textPrimary,
                         ),
@@ -303,10 +333,6 @@ class _LunchOrderSummaryPageState extends ConsumerState<LunchOrderSummaryPage> {
               ),
             ),
           const SizedBox(height: AppThemeColors.sectionGap),
-          AppSectionHeader(
-            title: 'Employee votes (${employeeVotes.length})',
-          ),
-          const SizedBox(height: AppSpacing.xs),
           AppSearchFilterBar(
             controller: _searchController,
             hintText: 'Search employees…',
@@ -317,6 +343,14 @@ class _LunchOrderSummaryPageState extends ConsumerState<LunchOrderSummaryPage> {
               setState(() => _search = '');
             },
             padding: EdgeInsets.zero,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Employee votes (${employeeVotes.length})',
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: textSecondary,
+            ),
           ),
           const SizedBox(height: AppSpacing.xs),
           if (filteredVotes.isEmpty)
@@ -496,24 +530,28 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppThemeColors.cardColor(context),
+        color: LunchCardTone.face(dark),
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppThemeColors.borderColor(context)),
+        border: Border.all(color: LunchCardTone.edge(dark)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: TextStyle(fontSize: 11, color: textSecondary)),
+          Text(
+            label,
+            style: TextStyle(fontSize: 11, color: LunchCardTone.subtitle(dark)),
+          ),
           const SizedBox(height: 4),
           Text(
             value,
             style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
+              fontSize: 32,
+              fontWeight: FontWeight.w600,
+              height: 1,
               color: color,
             ),
           ),

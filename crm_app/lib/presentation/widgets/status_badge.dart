@@ -1,23 +1,55 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/app_theme_colors.dart';
-import '../../core/theme/color_scheme_semantics.dart';
 import '../../core/theme/design_tokens.dart';
+
+/// Readable status colors for chips sitting on the solid card faces.
+/// Kept off the theme accent so a coral or mint card does not swallow the label.
+enum StatusTone { good, active, warn, bad, muted }
+
+abstract final class StatusInk {
+  static Color foreground(bool dark, StatusTone tone) {
+    return switch (tone) {
+      StatusTone.good =>
+        dark ? const Color(0xFF86EFAC) : const Color(0xFF166534),
+      StatusTone.active =>
+        dark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8),
+      StatusTone.warn =>
+        dark ? const Color(0xFFFCD34D) : const Color(0xFFB45309),
+      StatusTone.bad =>
+        dark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C),
+      StatusTone.muted =>
+        dark ? const Color(0xFFE7E2DA) : const Color(0xFF3F3A44),
+    };
+  }
+
+  static Color background(bool dark, StatusTone tone) =>
+      foreground(dark, tone).withValues(alpha: dark ? 0.20 : 0.14);
+}
 
 class StatusBadge extends StatelessWidget {
   final String status;
   final String type; // 'task', 'sale', 'category', 'expense', or 'leave'
 
-  const StatusBadge({super.key, required this.status, required this.type});
+  /// Shorter chip for dense rows such as the recent-task stack.
+  final bool compact;
+
+  const StatusBadge({
+    super.key,
+    required this.status,
+    required this.type,
+    this.compact = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final bg = _backgroundColor(context);
     final fg = _foregroundColor(context);
     return Container(
-      constraints: const BoxConstraints(minHeight: AppSizes.chipHeight),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.xs,
+      constraints: BoxConstraints(
+        minHeight: compact ? 22 : AppSizes.chipHeight,
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : AppSpacing.md,
+        vertical: compact ? 2 : AppSpacing.xs,
       ),
       decoration: BoxDecoration(
         color: bg,
@@ -27,6 +59,7 @@ class StatusBadge extends StatelessWidget {
       child: Text(
         _getDisplayText(),
         style: AppTypography.caption(context)?.copyWith(
+              fontSize: compact ? 11 : null,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.15,
               color: fg,
@@ -35,97 +68,84 @@ class StatusBadge extends StatelessWidget {
     );
   }
 
-  Color _foregroundColor(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+  StatusTone get _tone {
     switch (type) {
       case 'task':
         switch (status.toLowerCase()) {
           case 'pending':
-            return cs.secondary;
+            return StatusTone.bad;
           case 'in_progress':
-            return cs.primary;
+            return StatusTone.active;
           case 'completed':
-            return cs.tertiary;
+            return StatusTone.good;
           case 'cancelled':
-            return cs.outline;
+            return StatusTone.muted;
           default:
-            return cs.onSurfaceVariant;
+            return StatusTone.muted;
         }
       case 'sale':
         switch (status.toLowerCase()) {
           case 'lead':
-            return cs.primary;
-          case 'prospect':
-            return cs.tertiary;
-          case 'proposal':
-            return cs.secondary;
           case 'negotiation':
-            return cs.primary;
+            return StatusTone.active;
+          case 'prospect':
+          case 'proposal':
+            return StatusTone.warn;
           case 'closed':
           case 'closed_won':
-            return cs.tertiary;
+            return StatusTone.good;
           case 'closed_lost':
-            return cs.error;
-          case 'disqualified':
-            return cs.onSurfaceVariant;
+            return StatusTone.muted;
           default:
-            return cs.onSurfaceVariant;
+            return StatusTone.muted;
         }
       case 'category':
         switch (status.toLowerCase()) {
           case 'hot':
-            return cs.error;
+            return StatusTone.bad;
           case 'warm':
-            return cs.secondary;
+            return StatusTone.warn;
           case 'cold':
-            return cs.tertiary;
+            return StatusTone.active;
           default:
-            return cs.onSurfaceVariant;
+            return StatusTone.muted;
         }
       case 'expense':
         switch (status.toLowerCase()) {
           case 'unpaid':
-            return AppThemeColors.expenseUnpaidColor(context);
+            return StatusTone.warn;
           case 'paid':
-            return AppThemeColors.expensePaidColor(context);
+            return StatusTone.good;
           default:
-            return cs.onSurfaceVariant;
+            return StatusTone.muted;
         }
       case 'leave':
         switch (status.toLowerCase()) {
           case 'approved':
           case 'accept':
-            return cs.tertiary;
+            return StatusTone.good;
           case 'rejected':
           case 'denied':
-            return cs.error;
+            return StatusTone.bad;
           case 'pending':
           case 'submitted':
-            return cs.secondary;
-          case 'cancelled':
-          case 'canceled':
-            return cs.outline;
+            return StatusTone.warn;
           default:
-            return cs.onSurfaceVariant;
+            return StatusTone.muted;
         }
       default:
-        return cs.onSurfaceVariant;
+        return StatusTone.muted;
     }
   }
 
+  Color _foregroundColor(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return StatusInk.foreground(dark, _tone);
+  }
+
   Color _backgroundColor(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    if (type == 'expense') {
-      switch (status.toLowerCase()) {
-        case 'unpaid':
-          return AppThemeColors.expenseUnpaidBackgroundColor(context);
-        case 'paid':
-          return AppThemeColors.expensePaidBackgroundColor(context);
-        default:
-          return cs.onSurfaceVariant.withValues(alpha: 0.12);
-      }
-    }
-    return cs.tonalChipBackground(_foregroundColor(context));
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return StatusInk.background(dark, _tone);
   }
 
   String _getDisplayText() {

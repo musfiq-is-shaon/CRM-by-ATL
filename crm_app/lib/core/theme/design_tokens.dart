@@ -16,8 +16,8 @@ abstract final class AppSpacing {
   /// Inner padding for [CRMCard] and grouped panels (16).
   static const double cardPadding = lg;
 
-  /// Vertical gap between form fields (16).
-  static const double formFieldGap = lg;
+  /// Vertical gap between form fields.
+  static const double formFieldGap = sm;
 
   /// Gap between stacked list cards (12).
   static const double listItemGap = md;
@@ -26,12 +26,13 @@ abstract final class AppSpacing {
   static const double xxs = xs;
 }
 
-/// Corner radii — prefer [md] for inputs/buttons, [lg] for cards.
+/// Corner radii — chunky ops-dashboard geometry (cards 24–32).
 abstract final class AppRadius {
-  static const double sm = 8;
-  static const double md = 12;
-  static const double lg = 16;
-  static const double xl = 20;
+  static const double sm = 10;
+  static const double md = 16;
+  static const double lg = 24;
+  static const double xl = 28;
+  static const double xxl = 32;
   static const double pill = 999;
 
   static const double small = sm;
@@ -43,18 +44,21 @@ abstract final class AppRadius {
 
 /// Fixed component heights for consistent tap targets and row alignment.
 abstract final class AppSizes {
-  static const double buttonHeight = 48;
-  static const double buttonHeightLarge = 52;
-  static const double buttonHeightSmall = 40;
-  static const double textFieldHeight = 52;
-  static const double searchBarHeight = 48;
-  static const double chipHeight = 34;
-  static const double navBarHeight = 80;
-  static const double iconChip = 40;
-  static const double iconChipIcon = 20;
-  static const double avatarDefault = 40;
-  static const double emptyStateIcon = 40;
-  static const double emptyStateIconBox = 72;
+  static const double buttonHeight = 52;
+  static const double buttonHeightLarge = 56;
+  static const double buttonHeightSmall = 44;
+  static const double textFieldHeight = 54;
+  static const double searchBarHeight = 52;
+  static const double chipHeight = 36;
+  static const double navBarHeight = 72;
+  static const double floatingNavHeight = 64;
+  static const double iconChip = 44;
+  static const double iconChipIcon = 22;
+  static const double avatarDefault = 44;
+  static const double emptyStateIcon = 44;
+  static const double emptyStateIconBox = 80;
+  static const double fabSize = 60;
+  static const double moduleHeroMinHeight = 180;
 }
 
 /// Material 3–style depth: minimal shadow; prefer tonal surfaces in theme.
@@ -108,47 +112,64 @@ abstract final class AppElevation {
 
 /// Subtle motion — keep durations short for a responsive CRM feel.
 abstract final class AppMotion {
-  static const Duration fast = Duration(milliseconds: 150);
-  static const Duration normal = Duration(milliseconds: 220);
-  static const Duration slow = Duration(milliseconds: 320);
+  static const Duration fast = Duration(milliseconds: 180);
+  static const Duration normal = Duration(milliseconds: 280);
+  static const Duration slow = Duration(milliseconds: 520);
+  static const Duration page = Duration(milliseconds: 360);
+  static const Duration pageReverse = Duration(milliseconds: 360);
 
   static const Curve standard = Curves.easeOutCubic;
+  /// Spring-like overshoot, closest built-in to Framer Motion's default spring.
   static const Curve emphasized = Curves.easeOutBack;
+  static const Curve emphasizedDecel = Curves.easeOutCubic;
 }
 
-/// Typography scale — always derive colors from [Theme.of(context)] at call site.
+/// Typography scale — bold display titles + hero KPIs (ops-dashboard language).
 abstract final class AppTypography {
-  static const double pageTitleSize = 26;
-  static const double screenTitleSize = 22;
-  static const double sectionTitleSize = 17;
-  static const double cardTitleSize = 15;
+  static const double pageTitleSize = 28;
+  static const double screenTitleSize = 24;
+  static const double sectionTitleSize = 15;
+  static const double cardTitleSize = 16;
   static const double bodySize = 14;
   static const double bodySmallSize = 13;
   static const double captionSize = 12;
-  static const double buttonSize = 14;
+  static const double buttonSize = 15;
   static const double inputSize = 15;
-  static const double kpiNumberSize = 26;
+  static const double kpiNumberSize = 32;
   static const double kpiLabelSize = 12;
+  static const double displayHeroSize = 34;
 
   static TextStyle? pageTitle(BuildContext context) =>
       Theme.of(context).textTheme.headlineSmall?.copyWith(
             fontSize: pageTitleSize,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.4,
             color: Theme.of(context).colorScheme.onSurface,
           );
 
   static TextStyle? screenTitle(BuildContext context) =>
       Theme.of(context).textTheme.titleLarge?.copyWith(
             fontSize: screenTitleSize,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.2,
             color: Theme.of(context).colorScheme.onSurface,
+          );
+
+  /// All-caps module / section label (WORKERS, REVENUE, …).
+  static TextStyle? displayCaps(BuildContext context, {Color? color}) =>
+      Theme.of(context).textTheme.headlineMedium?.copyWith(
+            fontSize: displayHeroSize,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.8,
+            height: 1.05,
+            color: color ?? Theme.of(context).colorScheme.onSurface,
           );
 
   static TextStyle? sectionTitle(BuildContext context) =>
       Theme.of(context).textTheme.titleMedium?.copyWith(
             fontSize: sectionTitleSize,
             fontWeight: FontWeight.w600,
+            letterSpacing: 0.8,
             color: Theme.of(context).colorScheme.onSurface,
           );
 
@@ -213,14 +234,16 @@ abstract final class AppTypography {
   static TextStyle? kpiNumber(BuildContext context) =>
       Theme.of(context).textTheme.headlineSmall?.copyWith(
             fontSize: kpiNumberSize,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.5,
             color: Theme.of(context).colorScheme.onSurface,
           );
 
   static TextStyle? kpiLabel(BuildContext context) =>
       Theme.of(context).textTheme.labelSmall?.copyWith(
             fontSize: kpiLabelSize,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.4,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           );
 
@@ -228,8 +251,8 @@ abstract final class AppTypography {
       Theme.of(context).textTheme.labelSmall?.copyWith(
             color: color,
             fontSize: captionSize,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.6,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.8,
           );
 }
 

@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme_colors.dart';
+import '../../widgets/ops/ops.dart';
+import '../../widgets/searchable_dropdown.dart';
 import '../../../data/models/leave_model.dart';
+import '../../../data/models/user_model.dart';
 import '../../../data/repositories/leave_repository.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/rbac_provider.dart' show leaveManagementElevatedProvider;
 import '../../providers/leave_provider.dart';
+import '../../providers/user_provider.dart';
 
 class LeaveBalancesPage extends ConsumerStatefulWidget {
   const LeaveBalancesPage({super.key});
@@ -19,9 +23,12 @@ class _LeaveBalancesPageState extends ConsumerState<LeaveBalancesPage> {
   late final TextEditingController _userIdController;
   final Map<String, TextEditingController> _balanceControllers = {};
   LeaveBalancesResult? _result;
+  User? _selectedUser;
+  String? _loadedUserId;
   bool _loading = false;
   String? _error;
   bool _saving = false;
+  bool _appliedCurrentUser = false;
 
   @override
   void initState() {
@@ -30,6 +37,7 @@ class _LeaveBalancesPageState extends ConsumerState<LeaveBalancesPage> {
     _userIdController = TextEditingController(text: uid);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(leaveProvider.notifier).loadReportingInfo();
+      ref.read(usersProvider.notifier).loadUsers();
     });
   }
 
@@ -56,16 +64,29 @@ class _LeaveBalancesPageState extends ConsumerState<LeaveBalancesPage> {
     return leaveElevated || isMgr;
   }
 
+  User? _matchUser(List<User> users, String id) {
+    for (final user in users) {
+      if (user.id == id) return user;
+    }
+    return null;
+  }
+
   Future<void> _load() async {
-    final userId = _userIdController.text.trim();
+    final directory = ref.read(usersProvider).users;
+    final userId = directory.isNotEmpty
+        ? (_selectedUser?.id ?? '')
+        : _userIdController.text.trim();
     if (userId.isEmpty) {
-      setState(() => _error = 'Enter a user ID');
+      setState(() {
+        _error = directory.isNotEmpty ? 'Choose a person' : 'Enter an employee user ID';
+      });
       return;
     }
     setState(() {
       _loading = true;
       _error = null;
       _result = null;
+      _loadedUserId = null;
     });
     _disposeBalanceControllers();
     try {
@@ -79,6 +100,7 @@ class _LeaveBalancesPageState extends ConsumerState<LeaveBalancesPage> {
       }
       setState(() {
         _result = r;
+        _loadedUserId = userId;
         _loading = false;
       });
     } catch (e) {
@@ -96,7 +118,8 @@ class _LeaveBalancesPageState extends ConsumerState<LeaveBalancesPage> {
   }
 
   Future<void> _save() async {
-    final userId = _userIdController.text.trim();
+    final userId = _loadedUserId ??
+        (_selectedUser?.id ?? _userIdController.text.trim());
     if (userId.isEmpty || _result == null) return;
     final balances = <Map<String, dynamic>>[];
     for (final row in _result!.balances) {
@@ -147,16 +170,36 @@ class _LeaveBalancesPageState extends ConsumerState<LeaveBalancesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final bg = AppThemeColors.backgroundColor(context);
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final borderColor = AppThemeColors.borderColor(context);
     final cardFill = AppThemeColors.cardColor(context);
+    final surfaceColor = AppThemeColors.surfaceColor(context);
     final canEdit = _canEditBalances;
+    final usersState = ref.watch(usersProvider);
+    final directory = usersState.users;
 
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppThemeColors.appBarTitle(context, 'Leave balances'),
+    if (!_appliedCurrentUser && directory.isNotEmpty && _selectedUser == null) {
+      _appliedCurrentUser = true;
+      final match = _matchUser(directory, ref.read(currentUserIdProvider) ?? '');
+      if (match != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _selectedUser == null) {
+            setState(() => _selectedUser = match);
+          }
+        });
+      }
+    }
+
+    final loadedName = _selectedUser?.name.trim();
+    final showLoadedName = _result != null &&
+        loadedName != null &&
+        loadedName.isNotEmpty;
+
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.leave,
+      title: 'Leave balances',
+      subtitle: 'Allocations by type',
       body: ListView(
         padding: AppThemeColors.pagePaddingAll,
         children: [
@@ -165,15 +208,47 @@ class _LeaveBalancesPageState extends ConsumerState<LeaveBalancesPage> {
             style: TextStyle(color: textSecondary, fontSize: 14, height: 1.35),
           ),
           const SizedBox(height: 16),
-          TextField(
-            controller: _userIdController,
-            decoration: const InputDecoration(
-              labelText: 'User ID',
-              border: OutlineInputBorder(),
-              hintText: 'Employee user id',
+          if (directory.isNotEmpty)
+            SearchableDropdown<User>(
+              items: directory,
+              value: _selectedUser,
+              hintText: 'Search by name',
+              labelText: 'Person',
+              dropdownColor: surfaceColor,
+              textColor: textPrimary,
+              hintColor: textSecondary,
+              isLoading: usersState.isLoading,
+              itemLabelBuilder: (user) =>
+                  user.name.isEmpty ? user.email : '${user.name} (${user.email})',
+              onChanged: (user) {
+                setState(() {
+                  _selectedUser = user;
+                  _result = null;
+                  _loadedUserId = null;
+                  _error = null;
+                });
+                _disposeBalanceControllers();
+              },
+            )
+          else if (usersState.isLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: LinearProgressIndicator(),
+            )
+          else
+            TextField(
+            scrollPadding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
             ),
-            style: TextStyle(color: textPrimary),
-          ),
+            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+              controller: _userIdController,
+              decoration: const InputDecoration(
+                labelText: 'Employee user ID',
+                border: OutlineInputBorder(),
+                helperText: 'People list unavailable. Enter the employee user id.',
+              ),
+              style: TextStyle(color: textPrimary),
+            ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -211,6 +286,37 @@ class _LeaveBalancesPageState extends ConsumerState<LeaveBalancesPage> {
               ),
             ),
           ],
+          if (_result != null && showLoadedName) ...[
+            const SizedBox(height: 20),
+            Text(
+              loadedName,
+              style: TextStyle(
+                color: textPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          if (_result != null && !showLoadedName && _loadedUserId != null) ...[
+            const SizedBox(height: 20),
+            Text(
+              'Selected user',
+              style: TextStyle(
+                color: textSecondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _loadedUserId!,
+              style: TextStyle(
+                color: textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           if (_result != null && _result!.balances.isEmpty) ...[
             const SizedBox(height: 24),
             Text(
@@ -219,7 +325,7 @@ class _LeaveBalancesPageState extends ConsumerState<LeaveBalancesPage> {
             ),
           ],
           if (_result != null && _result!.balances.isNotEmpty) ...[
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
             ..._result!.balances.map((row) {
               final inactive = row.isActive == false;
               return Container(
@@ -249,6 +355,10 @@ class _LeaveBalancesPageState extends ConsumerState<LeaveBalancesPage> {
                       const SizedBox(height: 8),
                       if (canEdit)
                         TextField(
+            scrollPadding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+            ),
+            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                           controller: _balanceControllers[row.leaveTypeId],
                           decoration: const InputDecoration(
                             labelText: 'Days',

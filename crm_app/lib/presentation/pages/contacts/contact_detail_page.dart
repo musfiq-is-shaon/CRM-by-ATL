@@ -2,21 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/rbac_page_keys.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../data/repositories/company_repository.dart';
 import '../../../data/models/contact_model.dart';
 import '../../../core/utils/business_card_ocr_canonical.dart';
 import '../../../core/utils/company_name_match.dart';
+import '../../../core/theme/app_page_transitions.dart';
 import '../../providers/contact_provider.dart';
 import '../../providers/rbac_provider.dart'
     show rbacAccessDigestProvider, rbacModuleAdminProvider;
 import '../../providers/company_provider.dart';
 import '../../providers/currency_provider.dart';
 import '../../providers/user_provider.dart';
-import '../../widgets/crm_card.dart';
-import '../../widgets/app_section_header.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/crm_card.dart';
+import '../../widgets/ops/ops.dart';
 import '../../widgets/searchable_dropdown.dart';
 import '../../widgets/create_company_dialog.dart';
 
@@ -39,30 +41,38 @@ class ContactDetailPage extends ConsumerWidget {
     final companyName =
         contact?.companyDisplayName(companiesState.companies);
 
-    final bgColor = AppThemeColors.backgroundColor(context);
     final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
     final primaryColor = Theme.of(context).colorScheme.primary;
-    final errorColor = Theme.of(context).colorScheme.error;
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Contact Details',
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
-        actions: [
+    final role = contact?.designation?.trim();
+    final heroSubtitle = contact == null
+        ? null
+        : [
+            (role == null || role.isEmpty) ? 'No role' : role,
+            companyName ?? 'No company',
+          ].join(' · ');
+
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.contacts,
+      title: contact?.name ?? 'Contact',
+      subtitle: heroSubtitle,
+      heroLeading: IconButton(
+        tooltip: 'Back',
+        icon: Icon(Icons.arrow_back, color: onHero),
+        onPressed: () => Navigator.pop(context),
+      ),
+      heroTrailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
           IconButton(
-            icon: Icon(Icons.edit_outlined, color: textPrimary),
+            tooltip: 'Edit contact',
+            icon: Icon(Icons.edit_outlined, color: onHero),
             onPressed: contact != null
                 ? () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(
+                      AppPageRoute(
                         builder: (context) => ContactFormPage(contact: contact),
                       ),
                     );
@@ -71,7 +81,7 @@ class ContactDetailPage extends ConsumerWidget {
           ),
           IconButton(
             tooltip: 'Delete contact',
-            icon: Icon(Icons.delete_outline, color: errorColor),
+            icon: Icon(Icons.delete_outline, color: onHero),
             onPressed: contact != null
                 ? () => _showDeleteConfirmation(context, ref, contact)
                 : null,
@@ -83,90 +93,8 @@ class ContactDetailPage extends ConsumerWidget {
           : SingleChildScrollView(
               padding: AppThemeColors.pagePaddingAll,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Contact Header
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    decoration: AppThemeColors.heroSurface(context),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        AppThemeColors.iconChip(
-                          context,
-                          icon: Icons.person_outline,
-                          accent: primaryColor,
-                          size: 64,
-                          iconSize: 32,
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(
-                          contact.name,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        // Designation with consistent display
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                            vertical: AppSpacing.xxs + 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: primaryColor.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(AppRadius.full),
-                          ),
-                          child: Text(
-                            contact.designation ?? 'No Designation',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: contact.designation != null
-                                  ? primaryColor
-                                  : textSecondary,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        // Company with icon
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.business,
-                              size: 16,
-                              color: textSecondary,
-                            ),
-                            const SizedBox(width: AppSpacing.xxs),
-                            Flexible(
-                              child: Text(
-                                companyName ?? 'No Company',
-                                textAlign: TextAlign.center,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: companyName != null
-                                      ? primaryColor
-                                      : textSecondary,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-
-                  // Quick Actions
                   Row(
                     children: [
                       Expanded(
@@ -193,60 +121,6 @@ class ContactDetailPage extends ConsumerWidget {
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-
-                  // Contact Info
-                  AppSectionHeader(title: 'Contact Information'),
-                  const SizedBox(height: AppSpacing.sm),
-                  CRMCard(
-                    child: Column(
-                      children: [
-                        if (contact.email != null)
-                          _buildInfoRow(
-                            Icons.email_outlined,
-                            'Email',
-                            contact.email!,
-                            primaryColor,
-                            textPrimary,
-                            textSecondary,
-                          ),
-                        if (contact.mobile != null)
-                          _buildInfoRow(
-                            Icons.phone_outlined,
-                            'Mobile',
-                            contact.mobile!,
-                            primaryColor,
-                            textPrimary,
-                            textSecondary,
-                          ),
-                        if (companyName != null)
-                          _buildInfoRow(
-                            Icons.business_outlined,
-                            'Company',
-                            companyName,
-                            primaryColor,
-                            textPrimary,
-                            textSecondary,
-                          ),
-                        // Show placeholder if no contact info
-                        if (contact.email == null &&
-                            contact.mobile == null &&
-                            companyName == null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: AppSpacing.md,
-                            ),
-                            child: Text(
-                              'No contact information available',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: textSecondary,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
                   ),
                 ],
               ),
@@ -287,51 +161,6 @@ class ContactDetailPage extends ConsumerWidget {
               }
             },
             child: Text('Delete', style: TextStyle(color: cs.error)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInfoRow(
-    IconData icon,
-    String label,
-    String value,
-    Color primaryColor,
-    Color textPrimary,
-    Color textSecondary,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.xs),
-            decoration: BoxDecoration(
-              color: primaryColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-            ),
-            child: Icon(icon, color: primaryColor, size: 20),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(fontSize: 12, color: textSecondary),
-                ),
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: textPrimary,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
           ),
         ],
       ),
@@ -381,8 +210,8 @@ class _ActionButton extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 22),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -422,6 +251,8 @@ class _ContactFormPageState extends ConsumerState<ContactFormPage> {
   String? _selectedCompanyId;
   bool _isLoading = false;
   String? _ocrCompanySuggestion;
+  String? _fromCardName;
+  String? _fromCardCompany;
   String? _ocrCompanyLocationSuggestion;
   List<CompanyNameMatchCandidate> _ocrSimilarCompanies = [];
 
@@ -500,6 +331,8 @@ class _ContactFormPageState extends ConsumerState<ContactFormPage> {
         .matchCompaniesByName(card.companyName);
 
     setState(() {
+      _fromCardName = card.name;
+      _fromCardCompany = card.companyName;
       _ocrCompanySuggestion = card.companyName;
       _ocrCompanyLocationSuggestion = card.companyLocation;
       _ocrSimilarCompanies = matchResult.suggestions;
@@ -642,252 +475,179 @@ class _ContactFormPageState extends ConsumerState<ContactFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = AppThemeColors.backgroundColor(context);
-    final surfaceColor = AppThemeColors.surfaceColor(context);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final surfaceColor = ModuleCardFace.fieldFill(ModuleKind.contacts, dark);
+    final textPrimary = ModuleCardFace.title(dark);
+    final textSecondary = ModuleCardFace.subtitle(dark);
+    final cs = Theme.of(context).colorScheme;
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        widget.contact == null ? 'New Contact' : 'Edit Contact',
-        leading: IconButton(
-          tooltip: 'Close',
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Scan business card',
-            onPressed: _isLoading ? null : _scanBusinessCard,
-            icon: const Icon(Icons.document_scanner_outlined),
-          ),
-          TextButton(
-            onPressed: _isLoading ? null : _saveContact,
-            child: _isLoading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Save'),
-          ),
-        ],
+    return OpsFormScaffold(
+      atmosphere: ModuleKind.contacts,
+      title: widget.contact == null ? 'New Contact' : 'Edit Contact',
+      subtitle: 'Person details',
+      submitLabel: 'Save',
+      submitLoading: _isLoading,
+      onSubmit: _saveContact,
+      heroLeading: IconButton(
+        tooltip: 'Back',
+        icon: Icon(Icons.arrow_back_rounded, color: onHero),
+        onPressed: () => Navigator.pop(context),
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: AppThemeColors.pagePaddingAll,
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_ocrCompanySuggestion != null &&
-                    _selectedCompanyId == null) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppSpacing.sm),
-                    margin: const EdgeInsets.only(bottom: AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .tertiaryContainer
-                          .withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(AppRadius.md),
+      heroTrailing: IconButton(
+        tooltip: 'Scan business card',
+        onPressed: _isLoading ? null : _scanBusinessCard,
+        icon: Icon(Icons.document_scanner_outlined, color: onHero),
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          shrinkWrap: OpsFormSheetScope.isSheet(context),
+          primary: OpsFormSheetScope.isSheet(context) ? false : null,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          children: [
+            if ((_fromCardName != null && _fromCardName!.trim().isNotEmpty) ||
+                (_fromCardCompany != null &&
+                    _fromCardCompany!.trim().isNotEmpty))
+              OpsFormSection(
+                title: 'From card',
+                children: [
+                  if (_fromCardName != null && _fromCardName!.trim().isNotEmpty)
+                    Text(
+                      _fromCardName!,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: textPrimary,
+                      ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.business_outlined,
-                              size: 20,
-                              color: Theme.of(context).colorScheme.tertiary,
+                  if (_fromCardCompany != null &&
+                      _fromCardCompany!.trim().isNotEmpty)
+                    Text(
+                      _fromCardCompany!,
+                      style: TextStyle(fontSize: 14, color: textSecondary),
+                    ),
+                  if (_ocrSimilarCompanies.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      children: _ocrSimilarCompanies.map((candidate) {
+                        return ActionChip(
+                          label: Text(
+                            candidate.name,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: textPrimary,
                             ),
-                            const SizedBox(width: AppSpacing.xs),
-                            Expanded(
-                              child: Text(
-                                _ocrSimilarCompanies.isNotEmpty
-                                    ? 'OCR: $_ocrCompanySuggestion — similar spellings found, tap to pick:'
-                                    : 'OCR company: $_ocrCompanySuggestion — select or create below.',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: textSecondary,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Dismiss',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
-                              ),
-                              icon: Icon(
-                                Icons.close,
-                                size: 18,
-                                color: textSecondary,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _ocrCompanySuggestion = null;
-                                  _ocrCompanyLocationSuggestion = null;
-                                  _ocrSimilarCompanies = [];
-                                });
-                              },
-                            ),
-                          ],
-                        ),
-                        if (_ocrSimilarCompanies.isNotEmpty) ...[
-                          const SizedBox(height: AppSpacing.sm),
-                          Wrap(
-                            spacing: AppSpacing.xs,
-                            runSpacing: AppSpacing.xs,
-                            children: _ocrSimilarCompanies.map((candidate) {
-                              return ActionChip(
-                                label: Text(
-                                  candidate.name,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: textPrimary,
-                                  ),
-                                ),
-                                backgroundColor: surfaceColor,
-                                side: BorderSide(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .outline
-                                      .withValues(alpha: 0.4),
-                                ),
-                                onPressed: () {
-                                  setState(() {
-                                    _selectedCompanyId = candidate.id;
-                                    _ocrCompanySuggestion = null;
-                                    _ocrCompanyLocationSuggestion = null;
-                                    _ocrSimilarCompanies = [];
-                                  });
-                                },
-                              );
-                            }).toList(),
                           ),
-                        ],
-                      ],
+                          backgroundColor: surfaceColor,
+                          side: BorderSide(
+                            color: cs.outline.withValues(alpha: 0.4),
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _selectedCompanyId = candidate.id;
+                              _ocrCompanySuggestion = null;
+                              _ocrCompanyLocationSuggestion = null;
+                              _ocrSimilarCompanies = [];
+                            });
+                          },
+                        );
+                      }).toList(),
                     ),
-                  ),
+                  ],
                 ],
-                // Name Field (Required)
-                TextFormField(
+              ),
+            OpsComposer(
+              children: [
+                OpsComposerTitle(
                   controller: _nameController,
-                  style: TextStyle(color: textPrimary),
-                  decoration: InputDecoration(
-                    labelText: 'Name *',
-                    labelStyle: TextStyle(color: textSecondary),
-                    hintText: 'Enter contact name',
-                    hintStyle: TextStyle(color: textSecondary.withValues(alpha: 0.6)),
-                  ),
+                  hint: 'Contact name',
+                  textCapitalization: TextCapitalization.words,
                   validator: (value) {
-                    if (value == null || value.isEmpty) {
+                    if (value == null || value.trim().isEmpty) {
                       return 'Name is required';
                     }
                     return null;
                   },
                 ),
-                const SizedBox(height: AppSpacing.md),
-
-                // Company Dropdown (Required)
                 Consumer(
-                  builder: (context, ref, child) {
-                    final companiesState = ref.watch(companiesProvider);
-                    return SearchableDropdown<String>(
-                      key: ValueKey(
-                        'company-${companiesState.companies.length}-$_selectedCompanyId',
-                      ),
-                      items: companiesState.companies.map((c) => c.id).toList(),
-                      value: _selectedCompanyId,
-                      hintText: 'Select a company',
-                      labelText: 'Company *',
-                      itemLabelBuilder: (id) {
-                        final company = companiesState.companies
-                            .where((c) => c.id == id)
-                            .firstOrNull;
-                        return company?.name ?? '';
-                      },
-                      dropdownColor: surfaceColor,
-                      textColor: textPrimary,
-                      hintColor: textSecondary,
-                      required: true,
-                      onChanged: (value) {
-                        setState(() {
-                          _selectedCompanyId = value;
-                          if (value != null) {
-                            _ocrCompanySuggestion = null;
-                            _ocrCompanyLocationSuggestion = null;
-                            _ocrSimilarCompanies = [];
-                          }
-                        });
-                      },
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Company is required';
-                        }
-                        return null;
-                      },
-                      onAddNew: () => _showCreateCompanyDialog(
-                        context,
-                        initialName: _ocrCompanySuggestion,
-                        initialLocation: _ocrCompanyLocationSuggestion,
-                      ),
+                  builder: (context, ref, _) {
+                    final companies = ref.watch(companiesProvider).companies;
+                    final name = companies
+                        .where((c) => c.id == _selectedCompanyId)
+                        .firstOrNull
+                        ?.name;
+                    return OpsCapsuleWrap(
+                      children: [
+                        OpsCapsule(
+                          icon: Icons.apartment_rounded,
+                          label: 'Company',
+                          value: name ?? 'Choose',
+                          filled: name != null,
+                          onTap: () async {
+                            await showSearchPicker<String>(
+                              context: context,
+                              title: 'Company',
+                              items: companies.map((c) => c.id).toList(),
+                              selected: _selectedCompanyId,
+                              itemLabel: (id) =>
+                                  companies
+                                      .where((c) => c.id == id)
+                                      .firstOrNull
+                                      ?.name ??
+                                  '',
+                              searchHint: 'Search companies',
+                              addLabel: 'Add company',
+                              onAdd: () {
+                                _showCreateCompanyDialog(
+                                  context,
+                                  initialName: _ocrCompanySuggestion,
+                                  initialLocation:
+                                      _ocrCompanyLocationSuggestion,
+                                );
+                              },
+                              onSelected: (value) {
+                                if (!mounted || value == null) return;
+                                setState(() {
+                                  _selectedCompanyId = value;
+                                  _ocrCompanySuggestion = null;
+                                  _ocrCompanyLocationSuggestion = null;
+                                  _ocrSimilarCompanies = [];
+                                });
+                              },
+                            );
+                          },
+                        ),
+                        OpsInlineCapsule(
+                          icon: Icons.badge_outlined,
+                          label: 'Role',
+                          controller: _designationController,
+                          hint: 'Manager',
+                        ),
+                        OpsInlineCapsule(
+                          icon: Icons.phone_outlined,
+                          label: 'Mobile',
+                          controller: _mobileController,
+                          hint: '+880',
+                          keyboardType: TextInputType.phone,
+                        ),
+                        OpsInlineCapsule(
+                          icon: Icons.mail_outline,
+                          label: 'Email',
+                          controller: _emailController,
+                          hint: 'name@company.com',
+                          keyboardType: TextInputType.emailAddress,
+                        ),
+                      ],
                     );
                   },
                 ),
-                const SizedBox(height: AppSpacing.md),
-
-                // Designation Field
-                TextFormField(
-                  controller: _designationController,
-                  style: TextStyle(color: textPrimary),
-                  decoration: InputDecoration(
-                    labelText: 'Designation',
-                    labelStyle: TextStyle(color: textSecondary),
-                    hintText: 'e.g. Manager, Director',
-                    hintStyle: TextStyle(color: textSecondary.withValues(alpha: 0.6)),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                // Mobile Field
-                TextFormField(
-                  controller: _mobileController,
-                  style: TextStyle(color: textPrimary),
-                  decoration: InputDecoration(
-                    labelText: 'Mobile',
-                    labelStyle: TextStyle(color: textSecondary),
-                    hintText: '+1234567890',
-                    hintStyle: TextStyle(color: textSecondary.withValues(alpha: 0.6)),
-                  ),
-                  keyboardType: TextInputType.phone,
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                // Email Field
-                TextFormField(
-                  controller: _emailController,
-                  style: TextStyle(color: textPrimary),
-                  decoration: InputDecoration(
-                    labelText: 'Email',
-                    labelStyle: TextStyle(color: textSecondary),
-                    hintText: 'john@example.com',
-                    hintStyle: TextStyle(color: textSecondary.withValues(alpha: 0.6)),
-                  ),
-                  keyboardType: TextInputType.emailAddress,
-                ),
-                const SizedBox(height: AppSpacing.xl),
               ],
             ),
-          ),
+          ],
         ),
       ),
     );

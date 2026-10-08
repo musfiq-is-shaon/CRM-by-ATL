@@ -1,4 +1,5 @@
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:motion/motion.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -35,6 +36,9 @@ void main() async {
   await FcmService.instance.initialize();
 
   await requestAppTrackingTransparencyIfNeeded();
+
+  await Motion.instance.initialize();
+  Motion.instance.setUpdateInterval(60.fps);
 
   final locationService = LocationService();
   await locationService.init();

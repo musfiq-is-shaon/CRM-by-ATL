@@ -8,13 +8,18 @@ import '../../../core/utils/friendly_error_message.dart';
 import '../../providers/lunch_provider.dart';
 import '../../widgets/app_search_filter_bar.dart';
 import '../../widgets/crm_card.dart';
+import '../../widgets/status_badge.dart';
 import '../../widgets/crm_text_field.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/ops/ops.dart';
 import '../../../data/models/lunch_model.dart';
 import 'lunch_hub_chrome.dart';
 
 class LunchEmployeesPage extends ConsumerStatefulWidget {
-  const LunchEmployeesPage({super.key});
+  const LunchEmployeesPage({super.key, this.embedded = false});
+
+  /// Hub tab is already "Balances" — hide the inner heading.
+  final bool embedded;
 
   @override
   ConsumerState<LunchEmployeesPage> createState() => _LunchEmployeesPageState();
@@ -84,19 +89,13 @@ class _LunchEmployeesPageState extends ConsumerState<LunchEmployeesPage> {
   List<String> get _filterLabels => [_rangeLabel];
 
   void _showFilterSheet() {
-    final surfaceColor = AppThemeColors.surfaceColor(context);
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final primaryColor = Theme.of(context).colorScheme.primary;
     var from = _from;
     var to = _to;
 
-    showModalBottomSheet<void>(
+    showOpsBottomSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: surfaceColor,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModal) => Padding(
           padding: const EdgeInsets.all(20),
@@ -166,15 +165,26 @@ class _LunchEmployeesPageState extends ConsumerState<LunchEmployeesPage> {
 
   Future<void> _showAdjustDialog(LunchEmployeeBalance row) async {
     final amountCtrl = TextEditingController();
-    final reasonCtrl = TextEditingController(text: 'Correction');
+    final reasonCtrl = TextEditingController();
 
-    final ok = await showDialog<bool>(
+    final ok = await showOpsBottomSheet<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Adjust balance — ${row.userName}'),
-        content: Column(
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 8,
+          bottom: 20 + MediaQuery.viewInsetsOf(ctx).bottom,
+        ),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Text(
+              'Adjust balance — ${row.userName}',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 16),
             CRMTextField(
               controller: amountCtrl,
               label: 'Amount (${AppConstants.currencySymbol})',
@@ -182,12 +192,26 @@ class _LunchEmployeesPageState extends ConsumerState<LunchEmployeesPage> {
             ),
             const SizedBox(height: 8),
             CRMTextField(controller: reasonCtrl, label: 'Reason'),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Save'),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
-        ],
       ),
     );
 
@@ -222,9 +246,9 @@ class _LunchEmployeesPageState extends ConsumerState<LunchEmployeesPage> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(lunchProvider);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final cs = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = LunchCardTone.title(dark);
+    final textSecondary = LunchCardTone.subtitle(dark);
 
     final rows = state.employeeBalances.where((r) {
       if (_search.isEmpty) return true;
@@ -243,10 +267,11 @@ class _LunchEmployeesPageState extends ConsumerState<LunchEmployeesPage> {
       child: ListView(
         padding: AppThemeColors.pagePaddingAll,
         children: [
-          const LunchPageTitle(
-            title: 'Employees',
-            subtitle: 'Net lunch change per employee for the selected date range.',
-          ),
+          if (!widget.embedded)
+            const LunchPageTitle(
+              title: 'Balances',
+              subtitle: 'Net lunch change per employee for the selected date range.',
+            ),
           AppSearchFilterBar(
             controller: _searchController,
             hintText: 'Search employees…',
@@ -299,13 +324,13 @@ class _LunchEmployeesPageState extends ConsumerState<LunchEmployeesPage> {
                     children: [
                       CircleAvatar(
                         radius: 18,
-                        backgroundColor: cs.primaryContainer,
+                        backgroundColor: LunchCardTone.well(dark),
                         child: Text(
                           row.userName.isNotEmpty ? row.userName[0].toUpperCase() : '?',
                           style: TextStyle(
                             fontSize: 14,
-                            color: cs.onPrimaryContainer,
-                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -334,21 +359,16 @@ class _LunchEmployeesPageState extends ConsumerState<LunchEmployeesPage> {
                       Text(
                         '${row.periodNetChange >= 0 ? '+' : ''}${row.periodNetChange} ${AppConstants.currencySymbol}',
                         style: TextStyle(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           fontSize: 15,
-                          color: row.periodNetChange < 0 ? cs.error : textPrimary,
+                          color: row.periodNetChange < 0
+                              ? StatusInk.foreground(dark, StatusTone.bad)
+                              : textPrimary,
                         ),
                       ),
-                      IconButton(
+                      TextButton(
                         onPressed: () => _showAdjustDialog(row),
-                        icon: const Icon(Icons.tune, size: 18),
-                        tooltip: 'Adjust balance',
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                          minWidth: 32,
-                          minHeight: 32,
-                        ),
+                        child: const Text('Adjust'),
                       ),
                     ],
                   ),

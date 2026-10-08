@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/company_model.dart';
@@ -8,6 +9,7 @@ import '../../providers/user_provider.dart';
 import '../../widgets/crm_card.dart';
 import '../../widgets/app_section_header.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/ops/ops.dart';
 
 class CompanyDetailPage extends ConsumerWidget {
   final String companyId;
@@ -21,29 +23,39 @@ class CompanyDetailPage extends ConsumerWidget {
         .where((c) => c.id == companyId)
         .firstOrNull;
 
-    final bgColor = AppThemeColors.backgroundColor(context);
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final cs = Theme.of(context).colorScheme;
     final primaryColor = cs.primary;
-    final errorColor = cs.error;
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Company Details',
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () {
-            FocusManager.instance.primaryFocus?.unfocus();
-            Navigator.pop(context);
-          },
-        ),
-        actions: [
+    final place = company?.location?.trim();
+    final kam = company?.kamUser?.name.trim();
+    final heroSubtitle = company == null
+        ? null
+        : [
+            if (place != null && place.isNotEmpty) place,
+            if (kam != null && kam.isNotEmpty) 'KAM: $kam',
+          ].join(' · ');
+
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.companies,
+      title: company?.name ?? 'Company',
+      subtitle: heroSubtitle?.isEmpty == true ? null : heroSubtitle,
+      heroLeading: IconButton(
+        tooltip: 'Back',
+        icon: Icon(Icons.arrow_back, color: onHero),
+        onPressed: () {
+          FocusManager.instance.primaryFocus?.unfocus();
+          Navigator.pop(context);
+        },
+      ),
+      heroTrailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
           IconButton(
-            icon: Icon(Icons.edit_outlined, color: textPrimary),
+            tooltip: 'Edit company',
+            icon: Icon(Icons.edit_outlined, color: onHero),
             onPressed: company != null
                 ? () {
                     _showEditCompanyDialog(context, ref, company);
@@ -51,7 +63,8 @@ class CompanyDetailPage extends ConsumerWidget {
                 : null,
           ),
           IconButton(
-            icon: Icon(Icons.delete_outline, color: errorColor),
+            tooltip: 'Delete company',
+            icon: Icon(Icons.delete_outline, color: onHero),
             onPressed: company != null
                 ? () {
                     _showDeleteConfirmation(context, ref, company);
@@ -67,130 +80,39 @@ class CompanyDetailPage extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Company Header
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    decoration: AppThemeColors.heroSurface(context),
-                    child: Column(
-                      children: [
-                        AppThemeColors.iconChip(
-                          context,
-                          icon: Icons.business_outlined,
-                          accent: primaryColor,
-                          size: 64,
-                          iconSize: 32,
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(
-                          company.name,
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: textPrimary,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                        if (company.location != null ||
-                            company.country != null) ...[
-                          const SizedBox(height: AppSpacing.xs),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.location_on_outlined,
-                                size: 16,
-                                color: textSecondary,
-                              ),
-                              const SizedBox(width: AppSpacing.xxs),
-                              Text(
-                                [company.location, company.country]
-                                    .where((e) => e != null && e.isNotEmpty)
-                                    .join(', '),
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        if (company.kamUser != null) ...[
-                          const SizedBox(height: AppSpacing.sm),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm,
-                              vertical: AppSpacing.xxs + 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: cs.tertiaryContainer,
-                              borderRadius: BorderRadius.circular(AppRadius.full),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.person_outline,
-                                  size: 16,
-                                  color: cs.onTertiaryContainer,
-                                ),
-                                const SizedBox(width: AppSpacing.xxs + 2),
-                                Text(
-                                  'KAM: ${company.kamUser!.name}',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: cs.onTertiaryContainer,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-
-                  // Company Information
                   AppSectionHeader(title: 'Company Information'),
                   const SizedBox(height: AppSpacing.sm),
                   CRMCard(
                     child: Column(
                       children: [
-                        if (company.location != null)
-                          _buildInfoRow(
-                            Icons.location_on_outlined,
-                            'Location',
-                            company.location!,
-                            primaryColor,
-                            textPrimary,
-                            textSecondary,
-                          ),
-                        if (company.country != null)
-                          _buildInfoRow(
-                            Icons.public_outlined,
-                            'Country',
-                            company.country!,
-                            primaryColor,
-                            textPrimary,
-                            textSecondary,
-                          ),
-                        if (company.kamUser != null)
-                          _buildInfoRow(
-                            Icons.person_outlined,
-                            'Key Account Manager',
-                            company.kamUser!.name,
-                            primaryColor,
-                            textPrimary,
-                            textSecondary,
-                          ),
+                        _buildInfoRow(
+                          Icons.location_on_outlined,
+                          'Location',
+                          company.location != null &&
+                                  company.location!.trim().isNotEmpty
+                              ? company.location!
+                              : '—',
+                          primaryColor,
+                          textPrimary,
+                          textSecondary,
+                        ),
+                        _buildInfoRow(
+                          Icons.public_outlined,
+                          'Country',
+                          company.country != null &&
+                                  company.country!.trim().isNotEmpty
+                              ? company.country!
+                              : '—',
+                          primaryColor,
+                          textPrimary,
+                          textSecondary,
+                        ),
                         _buildInfoRow(
                           Icons.calendar_today_outlined,
                           'Created',
                           company.createdAt != null
                               ? _formatDate(company.createdAt!)
-                              : 'N/A',
+                              : '—',
                           primaryColor,
                           textPrimary,
                           textSecondary,
@@ -279,6 +201,11 @@ class CompanyDetailPage extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
+                  scrollPadding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                  ),
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   controller: nameController,
                   style: TextStyle(color: textPrimary),
                   decoration: InputDecoration(
@@ -289,6 +216,11 @@ class CompanyDetailPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
                 TextField(
+                  scrollPadding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                  ),
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   controller: locationController,
                   style: TextStyle(color: textPrimary),
                   decoration: InputDecoration(
@@ -299,6 +231,11 @@ class CompanyDetailPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
                 TextField(
+                  scrollPadding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                  ),
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   controller: countryController,
                   style: TextStyle(color: textPrimary),
                   decoration: InputDecoration(

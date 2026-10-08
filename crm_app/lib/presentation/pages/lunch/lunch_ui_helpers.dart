@@ -1,3 +1,4 @@
+import '../../widgets/ops/ops.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -7,6 +8,7 @@ import 'package:printing/printing.dart';
 
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
+import '../../widgets/crm_card.dart';
 import '../../../core/utils/lunch_poll_schedule.dart';
 import '../../../data/models/lunch_model.dart';
 import '../../providers/lunch_provider.dart';
@@ -218,15 +220,16 @@ String formatLunchPollDateShort(DateTime? dt) {
 }
 
 Color lunchOptionKindColor(LunchOptionKind kind, ColorScheme cs) {
+  final dark = cs.brightness == Brightness.dark;
   switch (kind) {
     case LunchOptionKind.officeMenu:
-      return const Color(0xFF6366F1);
+      return dark ? const Color(0xFFC4B5FD) : const Color(0xFF4F46E5);
     case LunchOptionKind.personal:
-      return const Color(0xFF22C55E);
+      return dark ? const Color(0xFF86EFAC) : const Color(0xFF15803D);
     case LunchOptionKind.offAbsent:
-      return cs.outline;
+      return dark ? const Color(0xFFD4CFC8) : const Color(0xFF5C564E);
     case LunchOptionKind.other:
-      return cs.secondary;
+      return dark ? const Color(0xFFFDBA74) : const Color(0xFFC2410C);
   }
 }
 
@@ -295,34 +298,30 @@ Widget lunchPollMetaChip({
 Widget lunchPollStatusMetaChip(String status, {bool compact = false}) {
   return Builder(
     builder: (context) {
-      final cs = Theme.of(context).colorScheme;
+      final dark = Theme.of(context).brightness == Brightness.dark;
       final s = status.toLowerCase();
       Color fg;
-      Color bg;
       IconData icon;
       String label;
       switch (s) {
         case 'active':
-          fg = lunchBrandGreen;
-          bg = fg.withValues(alpha: 0.12);
+          fg = dark ? const Color(0xFF86EFAC) : const Color(0xFF15803D);
           icon = Icons.bolt_rounded;
           label = 'POLL OPEN';
         case 'closed':
-          fg = lunchBrandOrange;
-          bg = fg.withValues(alpha: 0.1);
+          fg = dark ? const Color(0xFFFDBA74) : const Color(0xFFC2410C);
           icon = Icons.auto_awesome;
           label = 'POLL CLOSED';
         case 'cancelled':
-          fg = cs.error;
-          bg = cs.errorContainer.withValues(alpha: 0.4);
+          fg = dark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C);
           icon = Icons.block;
           label = 'CANCELLED';
         default:
-          fg = cs.onSurfaceVariant;
-          bg = cs.surfaceContainerHighest;
+          fg = dark ? const Color(0xFFE7E2DA) : const Color(0xFF3F3A44);
           icon = Icons.info_outline;
           label = s.toUpperCase();
       }
+      final bg = fg.withValues(alpha: dark ? 0.20 : 0.14);
       return lunchPollMetaChip(
         icon: icon,
         label: label,
@@ -367,24 +366,15 @@ Widget lunchOptionTypeBadge(String optionType, {double fontSize = 10, bool short
 Widget lunchPollStatusBadge(String status) {
   return Builder(
     builder: (context) {
-      final cs = Theme.of(context).colorScheme;
+      final dark = Theme.of(context).brightness == Brightness.dark;
       final s = status.toLowerCase();
-      Color fg;
-      Color bg;
-      switch (s) {
-        case 'active':
-          fg = lunchBrandGreen;
-          bg = fg.withValues(alpha: 0.12);
-        case 'closed':
-          fg = cs.outline;
-          bg = cs.surfaceContainerHighest;
-        case 'cancelled':
-          fg = cs.error;
-          bg = cs.errorContainer.withValues(alpha: 0.4);
-        default:
-          fg = cs.onSurfaceVariant;
-          bg = cs.surfaceContainerHighest;
-      }
+      final Color fg = switch (s) {
+        'active' => dark ? const Color(0xFF86EFAC) : const Color(0xFF15803D),
+        'closed' => dark ? const Color(0xFFD4CFC8) : const Color(0xFF5C564E),
+        'cancelled' => dark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C),
+        _ => dark ? const Color(0xFFE7E2DA) : const Color(0xFF3F3A44),
+      };
+      final bg = fg.withValues(alpha: dark ? 0.20 : 0.14);
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
@@ -396,7 +386,7 @@ Widget lunchPollStatusBadge(String status) {
           s.toUpperCase(),
           style: TextStyle(
             fontSize: 11,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             color: fg,
             letterSpacing: 0.5,
           ),
@@ -419,14 +409,18 @@ class LunchModuleHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final cs = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = LunchCardTone.title(dark);
+    final textSecondary = LunchCardTone.subtitle(dark);
     final d = date ?? DateTime.now();
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: AppThemeColors.heroSurface(context),
+      decoration: BoxDecoration(
+        color: LunchCardTone.face(dark),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: LunchCardTone.edge(dark)),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -462,7 +456,7 @@ class LunchModuleHeader extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: cs.primary,
+                    color: lunchBrandOrange,
                   ),
                 ),
               ],
@@ -520,7 +514,7 @@ class LunchPollVoteBreakdown extends StatelessWidget {
                     '$count',
                     style: TextStyle(
                       fontSize: compact ? 12 : 13,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: textSecondary,
                     ),
                   ),
@@ -545,10 +539,8 @@ class LunchPollVoteBreakdown extends StatelessWidget {
 }
 
 void showLunchPollVotesSheet(BuildContext context, LunchPoll poll) {
-  showModalBottomSheet<void>(
+  showOpsCenterCard<void>(
     context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
     builder: (_) => _LunchPollVotesSheet(initialPoll: poll),
   );
 }
@@ -605,134 +597,124 @@ class _LunchPollVotesSheetState
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 0, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  tooltip: 'Back',
-                  onPressed: () => Navigator.pop(context),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 12, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.close_rounded),
+                tooltip: 'Close',
+                onPressed: () => Navigator.pop(context),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'All votes — ${poll.title}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    Text(
+                      _refreshing
+                          ? 'Updating latest votes…'
+                          : _refreshFailed
+                              ? 'Could not refresh · showing saved results'
+                              : 'Latest votes loaded',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: _refreshFailed
+                            ? Theme.of(context).colorScheme.error
+                            : textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+              IconButton(
+                tooltip: 'Refresh votes',
+                onPressed: _refreshing ? null : _reload,
+                icon: _refreshing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          for (final opt in options)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 4, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      Text(
-                        'All votes — ${poll.title}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                      Expanded(
+                        child: Text(
+                          opt.label,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                            color: textPrimary,
+                          ),
+                        ),
                       ),
                       Text(
-                        _refreshing
-                            ? 'Updating latest votes…'
-                            : _refreshFailed
-                                ? 'Could not refresh · showing saved results'
-                                : 'Latest votes loaded',
+                        '${opt.effectiveVoteCount} vote${opt.effectiveVoteCount == 1 ? '' : 's'}',
                         style: TextStyle(
-                          fontSize: 11,
-                          color: _refreshFailed
-                              ? Theme.of(context).colorScheme.error
-                              : textSecondary,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                          color: textSecondary,
                         ),
                       ),
                     ],
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Refresh votes',
-                  onPressed: _refreshing ? null : _reload,
-                  icon: _refreshing
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.refresh_rounded),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: options.map((opt) {
-                  final count = opt.effectiveVoteCount;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                opt.label,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15,
-                                  color: textPrimary,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '$count vote${count == 1 ? '' : 's'}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                                color: textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        if (opt.voters.isEmpty)
-                          Text(
-                            'No votes yet',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: textSecondary,
-                            ),
-                          )
-                        else
-                          ...opt.voters.map(
-                            (v) => ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              dense: true,
-                              leading: CircleAvatar(
-                                radius: 16,
-                                child: Text(
-                                  v.name.isNotEmpty
-                                      ? v.name[0].toUpperCase()
-                                      : '?',
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                              ),
-                              title: Text(
-                                v.name,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                  color: textPrimary,
-                                ),
-                              ),
-                            ),
+                  const SizedBox(height: 6),
+                  if (opt.voters.isEmpty)
+                    Text(
+                      'No votes yet',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: textSecondary,
+                      ),
+                    )
+                  else
+                    for (final voter in opt.voters)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        leading: CircleAvatar(
+                          radius: 16,
+                          child: Text(
+                            voter.name.isNotEmpty
+                                ? voter.name[0].toUpperCase()
+                                : '?',
+                            style: const TextStyle(fontSize: 12),
                           ),
-                      ],
-                    ),
-                  );
-                }).toList(),
+                        ),
+                        title: Text(
+                          voter.name,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w500,
+                            color: textPrimary,
+                          ),
+                        ),
+                      ),
+                ],
               ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }

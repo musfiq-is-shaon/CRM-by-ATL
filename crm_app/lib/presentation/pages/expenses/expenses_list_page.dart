@@ -11,8 +11,9 @@ import '../../providers/company_provider.dart';
 import '../../providers/rbac_provider.dart'
     show rbacAccessDigestProvider, rbacModuleAdminProvider;
 import '../../../core/utils/async_load_helper.dart';
-import '../../widgets/app_search_filter_bar.dart';
 import '../../widgets/crm_card.dart';
+import '../../widgets/app_search_filter_bar.dart';
+import '../../widgets/ops/ops.dart';
 import '../../widgets/searchable_dropdown.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/loading_widget.dart';
@@ -68,73 +69,64 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage>
       },
     );
 
-    final bgColor = AppThemeColors.backgroundColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final primaryColor = Theme.of(context).colorScheme.primary;
+    final tabInk = ModuleAtmosphere.pageInk(
+      ModuleKind.expenses,
+      Theme.of(context).brightness,
+    );
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Expenses',
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(108),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppSearchFilterBar(
-                controller: _searchController,
-                hintText: 'Search expenses...',
-                activeFilterCount: expensesState.listFilters.activeCount,
-                onChanged: (value) {
-                  setState(() {});
-                  _searchDebounce?.cancel();
-                  _searchDebounce = Timer(const Duration(milliseconds: 350), () {
-                    ref.read(expensesProvider.notifier).setListSearch(value);
-                  });
-                },
-                onClear: () {
-                  _searchDebounce?.cancel();
-                  _searchController.clear();
-                  ref.read(expensesProvider.notifier).setListSearch(null);
-                  setState(() {});
-                },
-                onFilterTap: () => _showExpenseFilterSheet(context),
-              ),
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: Theme.of(context)
-                    .colorScheme
-                    .outlineVariant
-                    .withValues(alpha: 0.45),
-              ),
-              TabBar(
-                controller: _tabController,
-                isScrollable: false,
-                padding: AppThemeColors.pagePaddingHorizontal,
-                automaticIndicatorColorAdjustment: false,
-                labelColor: primaryColor,
-                unselectedLabelColor: textSecondary,
-                indicatorColor: primaryColor,
-                indicatorSize: TabBarIndicatorSize.label,
-                dividerColor: Colors.transparent,
-                tabs: const [
-                  Tab(text: 'Unpaid'),
-                  Tab(text: 'Paid'),
-                  Tab(text: 'All'),
-                ],
-                onTap: (index) {
-                  final statuses = ['unpaid', 'paid', null];
-                  ref
-                      .read(expensesProvider.notifier)
-                      .setStatusFilter(statuses[index]);
-                },
-              ),
-            ],
-          ),
-        ),
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.expenses,
+      title: 'Conveyance',
+      subtitle: 'Trips and reimbursements',
+      onFabPressed: () {
+        showOpsFormSheet(
+          context: context,
+          builder: (_) => const ExpenseFormPage(),
+        );
+      },
+      fabTooltip: 'Add conveyance',
+      heroTrailing: AppSearchFilterBar(
+        controller: _searchController,
+        hintText: 'Search conveyance...',
+        padding: EdgeInsets.zero,
+        activeFilterCount: expensesState.listFilters.activeCount,
+        onChanged: (value) {
+          setState(() {});
+          _searchDebounce?.cancel();
+          _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+            ref.read(expensesProvider.notifier).setListSearch(value);
+          });
+        },
+        onClear: () {
+          _searchDebounce?.cancel();
+          _searchController.clear();
+          ref.read(expensesProvider.notifier).setListSearch(null);
+          setState(() {});
+        },
+        onFilterTap: () => _showExpenseFilterSheet(context),
       ),
+      heroBottom: TabBar(
+            controller: _tabController,
+            isScrollable: false,
+            padding: EdgeInsets.zero,
+            automaticIndicatorColorAdjustment: false,
+            labelColor: tabInk,
+            unselectedLabelColor: tabInk.withValues(alpha: 0.58),
+            indicatorColor: tabInk,
+            indicatorSize: TabBarIndicatorSize.label,
+            dividerColor: Colors.transparent,
+            tabs: const [
+              Tab(text: 'Unpaid'),
+              Tab(text: 'Paid'),
+              Tab(text: 'All'),
+            ],
+            onTap: (index) {
+              final statuses = ['unpaid', 'paid', null];
+              ref
+                  .read(expensesProvider.notifier)
+                  .setStatusFilter(statuses[index]);
+            },
+          ),
       body: TabBarView(
         controller: _tabController,
         children: [
@@ -142,15 +134,6 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage>
           _buildExpensesList(expensesState, 'paid'),
           _buildExpensesList(expensesState, null),
         ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const ExpenseFormPage()),
-          );
-        },
-        child: const Icon(Icons.add),
       ),
     );
   }
@@ -172,13 +155,8 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage>
     DateTime? dateTo = f.dateTo;
     String? selectedPurposeId = f.purposeId;
 
-    showModalBottomSheet(
+    showOpsBottomSheet(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: surfaceColor,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (context) => StatefulBuilder(
         builder: (context, setModalState) => SingleChildScrollView(
           child: Padding(
@@ -300,7 +278,7 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage>
                 ),
                 SizedBox(height: AppSpacing.md),
                 Text(
-                  'Expense date',
+                  'Date',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -449,12 +427,6 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage>
   }
 
   Widget _buildExpensesList(ExpensesState state, String? status) {
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final textTertiary = AppThemeColors.textTertiaryColor(context);
-    final cs = Theme.of(context).colorScheme;
-    final primaryColor = cs.primary;
-    final expenseIconTonal = AppThemeColors.tonalForAccent(context, primaryColor);
     final expenses = state.visibleForTab(status);
 
     return AsyncScreenView(
@@ -464,16 +436,16 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage>
       error: state.error,
       isEmpty: expenses.isEmpty,
       onRetry: () => ref.read(expensesProvider.notifier).loadExpenses(),
-      emptyTitle: 'No expenses found',
+      emptyTitle: 'No conveyance found',
       emptySubtitle: status != null
-          ? 'No $status expenses match your search or filters'
-          : 'Create your first expense or adjust filters',
+          ? 'No $status conveyance matches your search or filters'
+          : 'Add a conveyance or adjust filters',
       emptyIcon: Icons.receipt_long,
-      emptyButtonText: 'Add Expense',
+      emptyButtonText: 'Add conveyance',
       onEmptyAction: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => const ExpenseFormPage()),
+        showOpsFormSheet(
+          context: context,
+          builder: (_) => const ExpenseFormPage(),
         );
       },
       content: RefreshIndicator(
@@ -492,137 +464,66 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage>
                   itemCount: expenses.length,
                   itemBuilder: (context, index) {
                     final expense = expenses[index];
-                    return Padding(
-                      padding: AppThemeColors.cardListItemMargin,
-                      child: CRMCard(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  ExpenseDetailPage(expenseId: expense.id),
-                            ),
-                          );
-                        },
-                        child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: expenseIconTonal.background,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          Icons.receipt_long,
-                          color: expenseIconTonal.foreground,
-                          size: 24,
-                        ),
+                    final company = expense.company?.name.trim() ?? '';
+                    final when = expense.date?.toLocal();
+                    final dateLabel = when == null
+                        ? null
+                        : '${when.day}/${when.month}/${when.year}';
+                    final from = expense.fromLocation?.trim() ?? '';
+                    final to = expense.toLocation?.trim() ?? '';
+                    final route = (from.isEmpty && to.isEmpty)
+                        ? ''
+                        : '$from → $to';
+                    final purpose = expense.purposeSummaryLine;
+                    final dark =
+                        Theme.of(context).brightness == Brightness.dark;
+                    final amountInk = ModuleCardFace.mark(
+                      ModuleKind.expenses,
+                      dark,
+                    );
+                    final meta = [
+                      if (dateLabel != null && dateLabel.isNotEmpty) dateLabel,
+                      if (purpose.isNotEmpty) purpose,
+                      if (route.isNotEmpty) route,
+                    ].join(' · ');
+                    return OpsListCard(
+                      staggerIndex: index,
+                      title: company.isEmpty ? expense.formattedAmount : company,
+                      subtitle: meta.isEmpty ? null : meta,
+                      leading: OpsListCard.iconChip(
+                        context,
+                        icon: Icons.route_rounded,
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              expense.company?.name ?? 'No company',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              expense.purposeSummaryLine.isEmpty
-                                  ? 'No description'
-                                  : expense.purposeSummaryLine,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: textSecondary,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Column(
+                      trailing: Column(
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text(
-                            expense.formattedAmount,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: textPrimary,
+                          if (company.isNotEmpty)
+                            Text(
+                              expense.formattedAmount,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                height: 1.1,
+                                color: amountInk,
+                              ),
                             ),
+                          if (company.isNotEmpty) const SizedBox(height: 2),
+                          StatusBadge(
+                            status: expense.status,
+                            type: 'expense',
+                            compact: true,
                           ),
-                          const SizedBox(height: 4),
-                          StatusBadge(status: expense.status, type: 'expense'),
                         ],
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      if (expense.date != null) ...[
-                        Icon(
-                          Icons.calendar_today_outlined,
-                          size: 14,
-                          color: textTertiary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          _formatDate(expense.date!),
-                          style: TextStyle(fontSize: 12, color: textTertiary),
-                        ),
-                      ],
-                      if (expense.fromLocation != null &&
-                          expense.fromLocation!.isNotEmpty) ...[
-                        const SizedBox(width: 16),
-                        Icon(
-                          Icons.location_on_outlined,
-                          size: 14,
-                          color: textTertiary,
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            '${expense.fromLocation} → ${expense.toLocation ?? ''}',
-                            style: TextStyle(fontSize: 12, color: textTertiary),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (expense.createdByUser != null) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.person_outline,
-                          size: 14,
-                          color: textTertiary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Created by ${expense.createdByUser!.name}',
-                          style: TextStyle(fontSize: 12, color: textTertiary),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          );
+                      onTap: () {
+                        showOpsCenterCard<void>(
+                          context: context,
+                          builder: (_) =>
+                              ExpenseDetailPage(expenseId: expense.id),
+                        );
+                      },
+                    );
                   },
                 ),
               ),
@@ -630,9 +531,6 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage>
     );
   }
 
-  String _formatDate(DateTime date) {
-    return '${date.day}/${date.month}/${date.year}';
-  }
 }
 
 Widget _expenseDateFilterButton({

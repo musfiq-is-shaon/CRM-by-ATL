@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_page_transitions.dart';
 import '../../../core/constants/rbac_page_keys.dart';
-import '../../../core/theme/app_theme_colors.dart';
-import '../../../core/theme/design_tokens.dart';
 import '../../providers/attendance_provider.dart';
 import '../../providers/dashboard_live_location_provider.dart';
 import '../../providers/dashboard_weather_provider.dart';
@@ -26,6 +26,9 @@ import '../dashboard/dashboard_page.dart';
 import '../expenses/expenses_list_page.dart';
 import '../lunch/lunch_hub_page.dart';
 import '../../widgets/offline_banner.dart';
+import '../../widgets/floating_pill_nav.dart';
+import '../../widgets/app_motion.dart';
+import '../../../core/theme/design_tokens.dart';
 import 'more_page.dart';
 
 final selectedTabProvider = StateProvider<int>((ref) => 0);
@@ -143,14 +146,60 @@ class _ShellPageState extends ConsumerState<ShellPage>
   /// tap — no scrolling through pages in between). Navbar pill still settles via
   /// [AnimatedPositioned].
   void _jumpPageToNavPreview(int targetIndex, int tabCount) {
-    final c = _pageController;
-    if (c == null) return;
     final target = targetIndex.clamp(0, tabCount - 1);
-    c.jumpToPage(target);
+    _goToPage(target);
     if (!mounted) return;
     setState(() {
       _navBarPreviewIndex = null;
     });
+  }
+
+  /// Page index from pixels. [PageController.page] throws while two views share it.
+  double? _pageFromPosition(ScrollPosition position) {
+    if (!position.hasPixels ||
+        !position.hasViewportDimension ||
+        position.viewportDimension <= 0) {
+      return null;
+    }
+    return position.pixels / position.viewportDimension;
+  }
+
+  double? _visiblePage(PageController? c) {
+    if (c == null || !c.hasClients) return null;
+    double? page;
+    for (final position in c.positions) {
+      final value = _pageFromPosition(position);
+      if (value != null) page = value;
+    }
+    return page;
+  }
+
+  void _animateAttachedPages(int target) {
+    final c = _pageController;
+    if (c == null || !c.hasClients) return;
+    for (final position in c.positions.toList()) {
+      if (!position.hasViewportDimension || position.viewportDimension <= 0) {
+        continue;
+      }
+      final current = _pageFromPosition(position);
+      if (current != null && current.round() == target) continue;
+      position.animateTo(
+        target * position.viewportDimension,
+        duration: AppMotion.page,
+        curve: Curves.easeInOutCubic,
+      );
+    }
+  }
+
+  void _jumpAttachedPages(int target) {
+    final c = _pageController;
+    if (c == null || !c.hasClients) return;
+    for (final position in c.positions.toList()) {
+      if (!position.hasViewportDimension || position.viewportDimension <= 0) {
+        continue;
+      }
+      position.jumpTo(target * position.viewportDimension);
+    }
   }
 
   void _switchToTab(int index, List<String> tabIds, int currentSelected) {
@@ -161,15 +210,17 @@ class _ShellPageState extends ConsumerState<ShellPage>
         _navBarPreviewIndex = null;
       });
     }
-    final c = _pageController;
-    if (c != null && c.hasClients && c.page != null) {
-      if (c.page!.round() == clamped) return;
+    final currentPage = _visiblePage(_pageController);
+    if (currentPage != null) {
+      if (currentPage.round() == clamped) return;
     } else if (clamped == currentSelected) {
       return;
     }
-    // Tap: jump straight to the tab (no scrolling through pages in between).
-    // Navbar pill still animates via [AnimatedPositioned] on index change.
-    _pageController?.jumpToPage(clamped);
+    _goToPage(clamped);
+  }
+
+  void _goToPage(int target) {
+    _animateAttachedPages(target);
   }
 
   void _onNavBarHorizontalDragStart(
@@ -179,7 +230,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
   ) {
     final box =
         _bottomNavBarKey.currentContext?.findRenderObject() as RenderBox?;
-    var anchor = (_pageController?.page?.round() ?? selectedTab).clamp(
+    var anchor = (_visiblePage(_pageController)?.round() ?? selectedTab).clamp(
       0,
       tabCount - 1,
     );
@@ -351,7 +402,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
           return const _ShellNavItem(
             icon: Icons.receipt_long_outlined,
             selectedIcon: Icons.receipt_long,
-            label: 'Expense',
+            label: 'Conveyance',
           );
         case _kMore:
           return const _ShellNavItem(
@@ -464,7 +515,7 @@ class _ShellPageState extends ConsumerState<ShellPage>
           ref.read(selectedTabProvider.notifier).state = 0;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
-            _pageController?.jumpToPage(0);
+            _jumpAttachedPages(0);
           });
         }
       }
@@ -497,26 +548,36 @@ class _ShellPageState extends ConsumerState<ShellPage>
     _ensurePageController(tabIds, selectedTab);
 
     return Scaffold(
-      backgroundColor: AppThemeColors.backgroundColor(context),
-      body: Column(
+      backgroundColor: Colors.transparent,
+      body: LiveMotion(
+        child: Stack(
+        children: [
+          Column(
         children: [
           const OfflineBanner(),
           Expanded(
-            child: RepaintBoundary(
-              child: PageView(
-                key: ValueKey<String>(tabIds.join('|')),
-                controller: _pageController,
-                physics: _tabSwipePhysics,
-                onPageChanged: (index) {
-                  _commitTab(tabIds, index);
-                },
-                children: pages,
+            child: _TabSpeedFlash(
+              controller: _pageController!,
+              child: RepaintBoundary(
+                child: PageView(
+                  key: ValueKey<String>(tabIds.join('|')),
+                  controller: _pageController,
+                  physics: _tabSwipePhysics,
+                  onPageChanged: (index) {
+                    _commitTab(tabIds, index);
+                  },
+                  children: pages,
+                ),
               ),
             ),
           ),
         ],
-      ),
-      bottomNavigationBar: GestureDetector(
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onHorizontalDragStart: (details) =>
             _onNavBarHorizontalDragStart(details, tabIds.length, selectedTab),
@@ -541,18 +602,25 @@ class _ShellPageState extends ConsumerState<ShellPage>
         child: AnimatedBuilder(
           animation: _pageController!,
           builder: (context, _) {
-            final c = _pageController!;
-            final pageIdx = c.hasClients && c.page != null
-                ? c.page!.round().clamp(0, tabIds.length - 1)
-                : selectedTab;
+            final pageIdx = _visiblePage(_pageController)
+                    ?.round()
+                    .clamp(0, tabIds.length - 1) ??
+                selectedTab;
             // While dragging, pill follows [_navBarPreviewIndex]; after release it
             // matches [pageIdx] once [_jumpPageToNavPreview] clears the preview.
             final navIdx = _navBarPreviewIndex != null
                 ? _navBarPreviewIndex!.clamp(0, tabIds.length - 1)
                 : pageIdx;
-            return _ShellNavigationBar(
+            return FloatingPillNav(
               key: _bottomNavBarKey,
-              items: navItems,
+              items: [
+                for (final item in navItems)
+                  FloatingPillNavItem(
+                    icon: item.icon,
+                    selectedIcon: item.selectedIcon,
+                    label: item.label,
+                  ),
+              ],
               selectedIndex: navIdx,
               dragging: _navBarDragging,
               onDestinationSelected: (index) {
@@ -562,11 +630,100 @@ class _ShellPageState extends ConsumerState<ShellPage>
           },
         ),
       ),
+          ),
+        ],
+        ),
+      ),
     );
   }
 }
 
-/// One bottom-nav destination (icons + label) for [_ShellNavigationBar].
+/// Speed streak while the shell [PageView] is between pages.
+///
+/// Listens after the scroll tick, not by wrapping the page in an
+/// [AnimatedBuilder] on the same controller. That wrap attached a second
+/// view and made tab changes throw.
+class _TabSpeedFlash extends StatefulWidget {
+  const _TabSpeedFlash({required this.controller, required this.child});
+
+  final PageController controller;
+  final Widget child;
+
+  @override
+  State<_TabSpeedFlash> createState() => _TabSpeedFlashState();
+}
+
+class _TabSpeedFlashState extends State<_TabSpeedFlash> {
+  double _travel = 0;
+  bool _queued = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onTick);
+  }
+
+  @override
+  void didUpdateWidget(covariant _TabSpeedFlash oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onTick);
+      widget.controller.addListener(_onTick);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onTick);
+    super.dispose();
+  }
+
+  void _onTick() {
+    final phase = WidgetsBinding.instance.schedulerPhase;
+    final duringLayout = phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks;
+    if (duringLayout) {
+      if (_queued) return;
+      _queued = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _queued = false;
+        if (mounted) _apply();
+      });
+      return;
+    }
+    _apply();
+  }
+
+  void _apply() {
+    final page = _pageOf(widget.controller);
+    final travel = page == null
+        ? 0.0
+        : ((page - page.round()).abs() * 2 * 0.8).clamp(0.0, 1.0);
+    if ((travel - _travel).abs() < 0.004) return;
+    setState(() => _travel = travel);
+  }
+
+  static double? _pageOf(PageController controller) {
+    if (!controller.hasClients) return null;
+    double? page;
+    for (final position in controller.positions) {
+      if (!position.hasPixels ||
+          !position.hasViewportDimension ||
+          position.viewportDimension <= 0) {
+        continue;
+      }
+      page = position.pixels / position.viewportDimension;
+    }
+    return page;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SpeedBlur(travel: _travel, child: widget.child);
+  }
+}
+
+/// One bottom-nav destination (icons + label).
 class _ShellNavItem {
   const _ShellNavItem({
     required this.icon,
@@ -579,175 +736,3 @@ class _ShellNavItem {
   final String label;
 }
 
-/// Material 3–style bar with an animated sliding highlight during drag.
-class _ShellNavigationBar extends StatelessWidget {
-  const _ShellNavigationBar({
-    super.key,
-    required this.items,
-    required this.selectedIndex,
-    required this.dragging,
-    required this.onDestinationSelected,
-  });
-
-  final List<_ShellNavItem> items;
-  final int selectedIndex;
-  final bool dragging;
-  final ValueChanged<int> onDestinationSelected;
-
-  static const double _pillRadius = 22;
-
-  /// Horizontal inset so the pill sits inside one cell (does not span start→end).
-  static const double _pillHorizontalInset = 5;
-
-  /// Matches [CRMCard]: tonal surface, outline, [AppElevation] shadows.
-  /// Dragging adds a light primary tint (same language as card ink / chips).
-  BoxDecoration _highlightDecoration(
-    BuildContext context, {
-    required bool isDragging,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final borderColor = cs.outlineVariant.withValues(alpha: 0.65);
-    final shadows = isDark
-        ? AppElevation.cardDark(cs.primary)
-        : AppElevation.cardLight;
-    final base = cs.surfaceContainerHigh;
-    final fill = isDragging
-        ? Color.alphaBlend(
-            cs.primary.withValues(alpha: isDark ? 0.14 : 0.09),
-            base,
-          )
-        : base;
-    final border = isDragging
-        ? Border.all(color: cs.primary.withValues(alpha: 0.38), width: 1.25)
-        : Border.all(color: borderColor);
-
-    return BoxDecoration(
-      borderRadius: BorderRadius.circular(_pillRadius),
-      color: fill,
-      border: border,
-      boxShadow: shadows,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final navTheme = Theme.of(context).navigationBarTheme;
-    final n = items.length;
-    if (n == 0) return const SizedBox.shrink();
-
-    return Material(
-      elevation: navTheme.elevation ?? 3,
-      surfaceTintColor: cs.surfaceTint,
-      color: navTheme.backgroundColor ?? cs.surface,
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: AppSizes.navBarHeight,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final w = constraints.maxWidth;
-              final cellW = w / n;
-              final idx = selectedIndex.clamp(0, n - 1);
-              final hlLeft = idx * cellW + _pillHorizontalInset;
-              final hlWidth = cellW - 2 * _pillHorizontalInset;
-
-              // Faster while dragging (follows finger); softer settle when not.
-              final posDuration = dragging
-                  ? const Duration(milliseconds: 160)
-                  : const Duration(milliseconds: 340);
-              final decorDuration = dragging
-                  ? const Duration(milliseconds: 180)
-                  : const Duration(milliseconds: 320);
-
-              return Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.center,
-                children: [
-                  AnimatedPositioned(
-                    duration: posDuration,
-                    curve: Curves.easeOutCubic,
-                    left: hlLeft,
-                    top: 5,
-                    bottom: 5,
-                    width: hlWidth,
-                    child: AnimatedContainer(
-                      duration: decorDuration,
-                      curve: Curves.easeOutCubic,
-                      decoration: _highlightDecoration(
-                        context,
-                        isDragging: dragging,
-                      ),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                  Row(
-                    children: List.generate(n, (i) {
-                      final item = items[i];
-                      final sel = i == selectedIndex;
-                      return Expanded(
-                        child: InkWell(
-                          onTap: () => onDestinationSelected(i),
-                          borderRadius: BorderRadius.circular(_pillRadius),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: AnimatedDefaultTextStyle(
-                              duration: const Duration(milliseconds: 200),
-                              curve: Curves.easeOutCubic,
-                              style: Theme.of(context).textTheme.labelSmall!
-                                  .copyWith(
-                                    fontSize: 12,
-                                    color: sel
-                                        ? cs.onSurface
-                                        : cs.onSurfaceVariant,
-                                    fontWeight: sel
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                  ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 220),
-                                    switchInCurve: Curves.easeOutCubic,
-                                    switchOutCurve: Curves.easeOutCubic,
-                                    transitionBuilder: (child, anim) {
-                                      return FadeTransition(
-                                        opacity: anim,
-                                        child: child,
-                                      );
-                                    },
-                                    child: Icon(
-                                      sel ? item.selectedIcon : item.icon,
-                                      key: ValueKey<String>('${i}_${sel}_icon'),
-                                      size: 24,
-                                      color: sel
-                                          ? cs.primary
-                                          : cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    item.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}

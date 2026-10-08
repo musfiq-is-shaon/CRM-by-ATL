@@ -3,6 +3,7 @@ import 'package:shimmer/shimmer.dart';
 
 import '../../core/theme/app_theme_colors.dart';
 import '../../core/theme/design_tokens.dart';
+import 'app_motion.dart';
 
 class LoadingWidget extends StatelessWidget {
   final String? message;
@@ -577,43 +578,20 @@ class ButtonLoadingState extends StatelessWidget {
   }
 }
 
-/// Fade-in wrapper for loaded content.
-class FadeInContent extends StatefulWidget {
+/// Fade + slide-in wrapper for loaded content.
+class FadeInContent extends StatelessWidget {
   const FadeInContent({
     super.key,
     required this.child,
-    this.duration = const Duration(milliseconds: 220),
+    this.duration = AppMotion.normal,
   });
 
   final Widget child;
   final Duration duration;
 
   @override
-  State<FadeInContent> createState() => _FadeInContentState();
-}
-
-class _FadeInContentState extends State<FadeInContent>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _opacity;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(vsync: this, duration: widget.duration);
-    _opacity = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
-    _controller.forward();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return FadeTransition(opacity: _opacity, child: widget.child);
+    return FadeSlideIn(duration: duration, child: child);
   }
 }
 

@@ -5,17 +5,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/services/attendance_reminder_controller.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/task_provider.dart';
 import '../../widgets/crm_card.dart';
+import '../../widgets/ops/ops.dart';
 import '../../widgets/shift_reminders_android_card.dart';
 
 /// In-app education: why reminders can be late on some phones and what to change
 /// (battery / autostart / alarms). Paths vary slightly by OS version; labels may differ.
-class ReminderReliabilityGuidePage extends ConsumerWidget {
+class ReminderReliabilityGuidePage extends ConsumerStatefulWidget {
   const ReminderReliabilityGuidePage({super.key});
+
+  @override
+  ConsumerState<ReminderReliabilityGuidePage> createState() =>
+      _ReminderReliabilityGuidePageState();
+}
+
+class _ReminderReliabilityGuidePageState
+    extends ConsumerState<ReminderReliabilityGuidePage> {
+  String? _brand;
 
   static bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -30,31 +41,23 @@ class ReminderReliabilityGuidePage extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bg = AppThemeColors.backgroundColor(context);
+  Widget build(BuildContext context) {
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final primaryColor = Theme.of(context).colorScheme.primary;
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Reminder help',
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.utility,
+      title: 'Reminder help',
+      subtitle: 'Battery & alerts',
+      heroLeading: IconButton(
+        tooltip: 'Back',
+        icon: Icon(Icons.arrow_back, color: onHero),
+        onPressed: () => Navigator.pop(context),
       ),
       body: ListView(
         padding: AppThemeColors.pagePaddingAll,
         children: [
-          Text(
-            'Task deadlines and shift check-in reminders are scheduled on your phone. '
-            'Some manufacturers add extra battery limits; if reminders are late or missing, '
-            'use the checklist below, then open the section for your phone brand.',
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.45,
-              color: textSecondary,
-            ),
-          ),
-          SizedBox(height: AppSpacing.lg),
           CRMCard(
             child: Padding(
               padding: AppThemeColors.cardInsetPadding,
@@ -93,6 +96,17 @@ class ReminderReliabilityGuidePage extends ConsumerWidget {
               ),
             ),
           ),
+          SizedBox(height: AppSpacing.md),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () async {
+                await openAppSettings();
+              },
+              icon: const Icon(Icons.open_in_new, size: 20),
+              label: const Text('Open system settings'),
+            ),
+          ),
           if (_isAndroid) ...[
             SizedBox(height: AppSpacing.md),
             ShiftRemindersAndroidCard(
@@ -102,38 +116,49 @@ class ReminderReliabilityGuidePage extends ConsumerWidget {
               onChanged: () => _rescheduleAfterExactAlarm(ref),
             ),
           ],
-          SizedBox(height: AppSpacing.md),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () async {
-                await openAppSettings();
-              },
-              icon: const Icon(Icons.open_in_new, size: 20),
-              label: const Text("Open this app's system settings"),
+          SizedBox(height: AppSpacing.lg),
+          Text(
+            'My phone brand',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: textPrimary,
             ),
           ),
-          if (_isAndroid) ...[
-            SizedBox(height: AppSpacing.xl),
-            Text(
-              'Instructions by brand (Android)',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: textPrimary,
-              ),
+          const SizedBox(height: 6),
+          Text(
+            'Pick one brand. Menu names change with updates.',
+            style: TextStyle(fontSize: 12, color: textSecondary),
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: MenuAnchor(
+              builder: (context, controller, child) {
+                return FilledButton.tonalIcon(
+                  onPressed: () {
+                    if (controller.isOpen) {
+                      controller.close();
+                    } else {
+                      controller.open();
+                    }
+                  },
+                  icon: const Icon(Icons.smartphone_outlined),
+                  label: Text(_brand ?? 'My phone brand'),
+                );
+              },
+              menuChildren: [
+                for (final section in _brands())
+                  MenuItemButton(
+                    onPressed: () => setState(() => _brand = section.title),
+                    child: Text(section.title),
+                  ),
+              ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Menu names change with updates; search Settings for “battery”, “autostart”, or your app name.',
-              style: TextStyle(fontSize: 12, color: textSecondary),
-            ),
+          ),
+          if (_selectedBrand(textPrimary, textSecondary) != null) ...[
             SizedBox(height: AppSpacing.md),
-            ..._brandCards(textPrimary, textSecondary),
-          ],
-          if (_isIos) ...[
-            SizedBox(height: AppSpacing.lg),
-            _iosCard(context, textPrimary, textSecondary),
+            _selectedBrand(textPrimary, textSecondary)!,
           ],
           SizedBox(height: AppSpacing.xxl),
         ],
@@ -164,11 +189,43 @@ class ReminderReliabilityGuidePage extends ConsumerWidget {
     );
   }
 
-  List<Widget> _brandCards(
-    Color textPrimary,
-    Color textSecondary,
-  ) {
-    final data = <_BrandSection>[
+  Widget? _selectedBrand(Color textPrimary, Color textSecondary) {
+    final title = _brand;
+    if (title == null) return null;
+    _BrandSection? section;
+    for (final item in _brands()) {
+      if (item.title == title) {
+        section = item;
+        break;
+      }
+    }
+    if (section == null) return null;
+    return CRMCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            section.title,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            section.hint,
+            style: TextStyle(fontSize: 12, color: textSecondary),
+          ),
+          const SizedBox(height: 12),
+          numberedSteps(textPrimary, textSecondary, section.steps),
+        ],
+      ),
+    );
+  }
+
+  List<_BrandSection> _brands() {
+    return [
       _BrandSection(
         title: 'Samsung (One UI)',
         hint: 'Galaxy, Galaxy A/S/Z series',
@@ -234,60 +291,16 @@ class ReminderReliabilityGuidePage extends ConsumerWidget {
           'Look for “Auto-start”, “Background activity”, or “Startup” in Settings search.',
         ],
       ),
-    ];
-
-    return data
-        .map(
-          (b) => Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _BrandExpansionTile(
-              section: b,
-              textPrimary: textPrimary,
-              textSecondary: textSecondary,
-            ),
-          ),
-        )
-        .toList();
-  }
-
-  Widget _iosCard(
-    BuildContext context,
-    Color textPrimary,
-    Color textSecondary,
-  ) {
-    return CRMCard(
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.only(bottom: 12),
-          initiallyExpanded: true,
-          title: Text(
-            'iPhone (iOS)',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: textPrimary,
-            ),
-          ),
-          subtitle: Text(
-            'Fewer battery limits; Focus can block alerts',
-            style: TextStyle(fontSize: 12, color: textSecondary),
-          ),
-          children: [
-            numberedSteps(
-              textPrimary,
-              textSecondary,
-              [
-                'Settings → Notifications → this app → Allow Notifications ON; enable Lock Screen and Banners.',
-                'Settings → General → Background App Refresh → ON for this app (helps timely delivery).',
-                'If Focus or Do Not Disturb is on, allow this app or disable Focus for work hours.',
-              ],
-            ),
-          ],
-        ),
+      _BrandSection(
+        title: 'iPhone (iOS)',
+        hint: 'Fewer battery limits; Focus can block alerts',
+        steps: [
+          'Settings → Notifications → this app → Allow Notifications ON; enable Lock Screen and Banners.',
+          'Settings → General → Background App Refresh → ON for this app (helps timely delivery).',
+          'If Focus or Do Not Disturb is on, allow this app or disable Focus for work hours.',
+        ],
       ),
-    );
+    ];
   }
 }
 
@@ -301,53 +314,6 @@ class _BrandSection {
     required this.hint,
     required this.steps,
   });
-}
-
-class _BrandExpansionTile extends StatelessWidget {
-  final _BrandSection section;
-  final Color textPrimary;
-  final Color textSecondary;
-
-  const _BrandExpansionTile({
-    required this.section,
-    required this.textPrimary,
-    required this.textSecondary,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return CRMCard(
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.only(bottom: 4),
-          title: Text(
-            section.title,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: textPrimary,
-            ),
-          ),
-          subtitle: Text(
-            section.hint,
-            style: TextStyle(fontSize: 12, color: textSecondary),
-          ),
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: numberedSteps(
-                textPrimary,
-                textSecondary,
-                section.steps,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// Shared numbered list for brand steps.
@@ -376,7 +342,7 @@ Widget numberedSteps(
                 '${i + 1}',
                 style: TextStyle(
                   fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: textPrimary,
                 ),
               ),

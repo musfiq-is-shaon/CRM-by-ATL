@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../widgets/error_widget.dart' as app_widgets;
 import '../../widgets/loading_widget.dart';
+import '../../widgets/app_semantic_pill.dart';
+import '../../widgets/crm_card.dart';
+import '../../widgets/ops/ops.dart';
 import '../../providers/attendance_provider.dart';
 import '../../providers/attendance_reconciliation_provider.dart';
 import '../../providers/shift_provider.dart';
@@ -65,7 +68,6 @@ class _AttendanceHubPageState extends ConsumerState<AttendanceHubPage>
     final tabCount = isReviewer ? 4 : 2;
     _syncTabController(tabCount);
 
-    final surface = AppThemeColors.surfaceColor(context);
     final tabs = <Widget>[
       const Tab(text: 'My requests'),
       const Tab(text: 'History'),
@@ -77,6 +79,10 @@ class _AttendanceHubPageState extends ConsumerState<AttendanceHubPage>
       ]);
     }
 
+    final tabInk = ModuleAtmosphere.pageInk(
+      ModuleKind.attendance,
+      Theme.of(context).brightness,
+    );
     final views = <Widget>[
       const _ReconciliationRequestsTab(),
       const _AttendanceHistoryTab(),
@@ -88,9 +94,10 @@ class _AttendanceHubPageState extends ConsumerState<AttendanceHubPage>
       ]);
     }
 
-    return Scaffold(
-      backgroundColor: surface,
-      appBar: AppThemeColors.appBarTitle(context, 'Attendance'),
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.attendance,
+      title: 'Attendance',
+      subtitle: 'Requests, history & team',
       body: Column(
         children: [
           const AttendanceHubHeader(),
@@ -98,6 +105,10 @@ class _AttendanceHubPageState extends ConsumerState<AttendanceHubPage>
             controller: _tabs!,
             isScrollable: tabCount > 2,
             tabAlignment: tabCount > 2 ? TabAlignment.start : TabAlignment.fill,
+            labelColor: tabInk,
+            unselectedLabelColor: tabInk.withValues(alpha: 0.58),
+            indicatorColor: tabInk,
+            dividerColor: Colors.transparent,
             tabs: tabs,
           ),
           Expanded(
@@ -141,9 +152,6 @@ class _ReconciliationRequestsTabState
   @override
   Widget build(BuildContext context) {
     final rec = ref.watch(attendanceReconciliationProvider);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final cs = Theme.of(context).colorScheme;
 
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -171,78 +179,71 @@ class _ReconciliationRequestsTabState
                   itemCount: rec.items.length,
                   itemBuilder: (context, i) {
                     final row = rec.items[i];
-                    Color chipBg;
-                    Color chipFg;
-                    String label;
+                    final dark =
+                        Theme.of(context).brightness == Brightness.dark;
+                    final AppSemanticTone tone;
+                    final String label;
                     switch (row.status) {
                       case 'approved':
-                        chipBg = cs.primaryContainer;
-                        chipFg = cs.onPrimaryContainer;
+                        tone = AppSemanticTone.success;
                         label = 'Approved';
                         break;
                       case 'rejected':
-                        chipBg = cs.errorContainer;
-                        chipFg = cs.onErrorContainer;
+                        tone = AppSemanticTone.danger;
                         label = 'Rejected';
                         break;
                       default:
-                        chipBg = cs.secondaryContainer;
-                        chipFg = cs.onSecondaryContainer;
+                        tone = AppSemanticTone.warning;
                         label = 'Pending';
                     }
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Chip(
-                                  label: Text(label),
-                                  backgroundColor: chipBg,
-                                  labelStyle: TextStyle(
-                                    color: chipFg,
+                    final title = AttendanceCardTone.title(dark);
+                    final subtitleInk = AttendanceCardTone.subtitle(dark);
+                    final note = row.reviewNote?.trim() ?? '';
+                    final when = row.createdAt == null
+                        ? ''
+                        : _shortDate(row.createdAt!);
+                    final meta = [
+                      if (when.isNotEmpty) when,
+                      if (note.isNotEmpty) note,
+                    ].join(' · ');
+                    return CRMCard(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  row.reason,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14,
                                     fontWeight: FontWeight.w600,
-                                    fontSize: 12,
+                                    color: title,
+                                    height: 1.25,
                                   ),
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                                const Spacer(),
-                                if (row.createdAt != null)
-                                  Text(
-                                    _shortDate(row.createdAt!),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: textSecondary,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              row.reason,
-                              style: TextStyle(
-                                fontSize: 15,
-                                color: textPrimary,
-                                height: 1.35,
-                              ),
-                            ),
-                            if (row.reviewNote != null &&
-                                row.reviewNote!.trim().isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              Text(
-                                'Note: ${row.reviewNote}',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: textSecondary,
-                                  fontStyle: FontStyle.italic,
                                 ),
                               ),
+                              const SizedBox(width: 8),
+                              AppSemanticPill(label: label, tone: tone),
                             ],
+                          ),
+                          if (meta.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              meta,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: subtitleInk,
+                              ),
+                            ),
                           ],
-                        ),
+                        ],
                       ),
                     );
                   },

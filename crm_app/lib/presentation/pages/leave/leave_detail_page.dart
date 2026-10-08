@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/leave_model.dart';
@@ -13,8 +14,10 @@ import '../../providers/leave_provider.dart';
 import '../../widgets/crm_card.dart';
 import '../../widgets/error_widget.dart' as app_widgets;
 import '../../widgets/loading_widget.dart';
+import '../../widgets/ops/ops.dart';
 import '../../widgets/status_badge.dart';
 import 'leave_edit_page.dart';
+import '../../../core/theme/app_page_transitions.dart';
 
 class LeaveDetailPage extends ConsumerStatefulWidget {
   const LeaveDetailPage({super.key, required this.leaveId});
@@ -64,22 +67,11 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
   }
 
   Future<void> _onApprove() async {
-    final ok = await showDialog<bool>(
+    final ok = await showOpsConfirmDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Approve leave'),
-        content: const Text('Approve this leave request?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Approve'),
-          ),
-        ],
-      ),
+      title: 'Approve leave',
+      message: 'Approve this leave request?',
+      confirmLabel: 'Approve',
     );
     if (ok != true || !mounted) return;
     try {
@@ -109,6 +101,10 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Reject leave'),
         content: TextField(
+          scrollPadding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+          ),
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           controller: controller,
           decoration: const InputDecoration(
             labelText: 'Reason',
@@ -155,38 +151,6 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
         );
       }
     }
-  }
-
-  String _prettyStatus(String s) {
-    if (s.isEmpty) return '—';
-    return s
-        .split(RegExp(r'[\s_]+'))
-        .where((w) => w.isNotEmpty)
-        .map(
-          (w) =>
-              '${w[0].toUpperCase()}${w.substring(1).toLowerCase()}',
-        )
-        .join(' ');
-  }
-
-  String _durationTitle(LeaveEntry entry) {
-    final mode = LeaveApplyDurationMode.fromApiValue(entry.durationType);
-    if (mode != null) {
-      return switch (mode) {
-        LeaveApplyDurationMode.halfDay => 'Half Day',
-        LeaveApplyDurationMode.singleDay => 'Single Day',
-        LeaveApplyDurationMode.multipleDays => 'Multiple Days',
-      };
-    }
-    final raw = entry.durationType?.replaceAll('_', ' ').trim();
-    if (raw == null || raw.isEmpty) {
-      if (entry.isHalfDay == true) return 'Half Day';
-      return '—';
-    }
-    return raw.split(' ').map((w) {
-      if (w.isEmpty) return w;
-      return '${w[0].toUpperCase()}${w.substring(1).toLowerCase()}';
-    }).join(' ');
   }
 
   String? _durationSubtitle(LeaveEntry entry) {
@@ -329,8 +293,6 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final bg = AppThemeColors.backgroundColor(context);
-    final surface = AppThemeColors.surfaceColor(context);
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final borderColor = AppThemeColors.borderColor(context);
@@ -339,20 +301,72 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
     final leaveElevated = ref.watch(leaveManagementElevatedProvider);
     final isReporting =
         ref.watch(leaveProvider.select((s) => s.reportingInfo?.isReportingManager ?? false));
+    final onHero = AppColors.onWash(Theme.of(context).brightness);
+    final entry = _entry;
+    final isOwnLeave = entry != null &&
+        currentUserId != null &&
+        (entry.userId == null || entry.userId == currentUserId);
+    final canEdit = entry != null && entry.isPending && isOwnLeave;
+    final showApproveReject = entry != null &&
+        entry.isPending &&
+        !isOwnLeave &&
+        ((scope == LeaveListScope.team && (isReporting || leaveElevated)) ||
+            (scope == LeaveListScope.all && leaveElevated));
 
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Leave Request Details',
-        actions: [
-          if (!_loading && _entry != null)
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              onPressed: _load,
-            ),
-        ],
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.leave,
+      title: 'Leave Request Details',
+      heroLeading: IconButton(
+        tooltip: 'Back',
+        icon: Icon(Icons.arrow_back, color: onHero),
+        onPressed: () => Navigator.pop(context),
       ),
+      heroTrailing: (!_loading && _entry != null)
+          ? IconButton(
+              tooltip: 'Refresh',
+              icon: Icon(Icons.refresh, color: onHero),
+              onPressed: _load,
+            )
+          : null,
+      bottomNavigationBar: (!_loading && entry != null && (canEdit || showApproveReject))
+          ? SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: canEdit
+                    ? FilledButton.icon(
+                        onPressed: () async {
+                          await Navigator.push<void>(
+                            context,
+                            AppPageRoute<void>(
+                              builder: (_) =>
+                                  LeaveEditPage(leaveId: widget.leaveId),
+                            ),
+                          );
+                          await _load();
+                        },
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Edit request'),
+                      )
+                    : Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _onReject,
+                              child: const Text('Reject'),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: _onApprove,
+                              child: const Text('Approve'),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            )
+          : null,
       body: _loading
           ? ListView(
               padding: AppThemeColors.listPagePadding,
@@ -372,12 +386,7 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
                   _entry!,
                   textPrimary,
                   textSecondary,
-                  surface,
                   borderColor,
-                  scope,
-                  currentUserId,
-                  leaveElevated,
-                  isReporting,
                 ),
     );
   }
@@ -387,26 +396,12 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
     LeaveEntry entry,
     Color textPrimary,
     Color textSecondary,
-    Color surface,
     Color borderColor,
-    LeaveListScope scope,
-    String? currentUserId,
-    bool leaveElevated,
-    bool isReporting,
   ) {
-    final isOwnLeave = currentUserId != null &&
-        (entry.userId == null || entry.userId == currentUserId);
-    final canEdit = entry.isPending && isOwnLeave;
-    final showApproveReject = entry.isPending &&
-        !isOwnLeave &&
-        ((scope == LeaveListScope.team && (isReporting || leaveElevated)) ||
-            (scope == LeaveListScope.all && leaveElevated));
-
     final typeLabel =
         (entry.leaveTypeName ?? entry.leaveTypeId)?.trim().isNotEmpty == true
             ? (entry.leaveTypeName ?? entry.leaveTypeId)!.trim()
             : '—';
-    final durationSub = _durationSubtitle(entry);
     final st = entry.status.toLowerCase();
     final approved = st == 'approved' || st == 'accept';
     final rejected = st == 'rejected' || st == 'denied';
@@ -425,7 +420,7 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
                       typeLabel,
                       style: TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: textPrimary,
                       ),
                     ),
@@ -435,8 +430,11 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                _dateLine(entry),
-                style: TextStyle(fontSize: 13, color: textSecondary),
+                [
+                  _dateLine(entry),
+                  if (_durationSubtitle(entry) != null) _durationSubtitle(entry)!,
+                ].join(' · '),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: textPrimary),
               ),
             ],
           ),
@@ -453,20 +451,6 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
                     ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              _field('Leave Type', typeLabel, textPrimary, textSecondary),
-              _divider(borderColor),
-              _field('Status', _prettyStatus(entry.status), textPrimary, textSecondary),
-              _divider(borderColor),
-              _field(
-                'Duration',
-                _durationTitle(entry),
-                textPrimary,
-                textSecondary,
-                extraValue: durationSub,
-              ),
-              _divider(borderColor),
-              _field('Date', _dateLine(entry), textPrimary, textSecondary),
-              _divider(borderColor),
               _leaveCountField(entry, textPrimary, textSecondary),
               _divider(borderColor),
               _field(
@@ -483,7 +467,7 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
                   children: [
                     InkWell(
                       onTap: () => _openLeaveAttachment(entry),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Row(
@@ -570,41 +554,6 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
             ],
           ),
         ),
-        const SizedBox(height: AppSpacing.lg),
-        if (canEdit)
-          FilledButton.icon(
-            onPressed: () async {
-              await Navigator.push<void>(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => LeaveEditPage(leaveId: widget.leaveId),
-                ),
-              );
-              await _load();
-            },
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Edit request'),
-          ),
-        if (showApproveReject) ...[
-          if (canEdit) const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _onReject,
-                  child: const Text('Reject'),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: FilledButton(
-                  onPressed: _onApprove,
-                  child: const Text('Approve'),
-                ),
-              ),
-            ],
-          ),
-        ],
       ],
     );
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../core/services/app_haptics.dart';
 import '../../core/theme/design_tokens.dart';
 import 'loading_widget.dart';
 
@@ -48,42 +50,59 @@ class CRMButton extends StatelessWidget {
   }
 
   Widget _buildButton(BuildContext context, ColorScheme cs) {
-    final radius = BorderRadius.circular(AppRadius.md);
+    final radius = BorderRadius.circular(18);
     final textStyle = AppTypography.button(context);
+    final onPrimary = cs.primary.computeLuminance() > 0.45
+        ? const Color(0xFF16141A)
+        : cs.onPrimary;
+    VoidCallback? wrapped = onPressed == null || isLoading
+        ? null
+        : () {
+            AppHaptics.holdComplete();
+            HapticFeedback.selectionClick();
+            onPressed!();
+          };
     switch (type) {
       case CRMButtonType.primary:
         return FilledButton(
-          onPressed: isLoading ? null : onPressed,
+          onPressed: wrapped,
           style: FilledButton.styleFrom(
             backgroundColor: cs.primary,
-            foregroundColor: cs.onPrimary,
+            foregroundColor: onPrimary,
             disabledBackgroundColor: cs.onSurface.withValues(alpha: 0.12),
             disabledForegroundColor: cs.onSurface.withValues(alpha: 0.38),
-            elevation: 0,
+            elevation: 3,
+            shadowColor: cs.primary.withValues(alpha: 0.45),
             minimumSize: Size(64, _height),
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             shape: RoundedRectangleBorder(borderRadius: radius),
             textStyle: textStyle,
           ),
-          child: _buildChild(context, cs.onPrimary),
+          child: _buildChild(context, onPrimary),
         );
       case CRMButtonType.secondary:
         return OutlinedButton(
-          onPressed: isLoading ? null : onPressed,
+          onPressed: wrapped,
           style: OutlinedButton.styleFrom(
-            foregroundColor: cs.primary,
-            backgroundColor: cs.surfaceContainerHighest,
-            side: BorderSide(color: cs.outline.withValues(alpha: 0.65)),
+            foregroundColor: cs.onSurface,
+            backgroundColor: cs.brightness == Brightness.dark
+                ? Colors.white.withValues(alpha: 0.08)
+                : Colors.white.withValues(alpha: 0.82),
+            side: BorderSide(
+              color: cs.brightness == Brightness.dark
+                  ? Colors.white.withValues(alpha: 0.28)
+                  : cs.primary.withValues(alpha: 0.35),
+            ),
             minimumSize: Size(64, _height),
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             shape: RoundedRectangleBorder(borderRadius: radius),
             textStyle: textStyle,
           ),
-          child: _buildChild(context, cs.primary),
+          child: _buildChild(context, cs.onSurface),
         );
       case CRMButtonType.text:
         return TextButton(
-          onPressed: isLoading ? null : onPressed,
+          onPressed: wrapped,
           style: TextButton.styleFrom(
             foregroundColor: cs.primary,
             minimumSize: Size(48, _height),
@@ -93,7 +112,7 @@ class CRMButton extends StatelessWidget {
         );
       case CRMButtonType.danger:
         return FilledButton(
-          onPressed: isLoading ? null : onPressed,
+          onPressed: wrapped,
           style: FilledButton.styleFrom(
             backgroundColor: cs.error,
             foregroundColor: cs.onError,

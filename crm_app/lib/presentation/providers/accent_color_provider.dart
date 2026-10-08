@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../core/theme/app_colors.dart';
+
 const _accentKey = 'accent_color_argb';
 const _recentKey = 'accent_color_recent';
 
@@ -17,7 +19,7 @@ Color _decodeColor(String? raw) {
 class AppAccent {
   AppAccent._();
 
-  static const Color defaultAccent = Color(0xFF2563EB);
+  static const Color defaultAccent = AppColors.coral;
 
   static String encodeColor(Color c) => c.toARGB32().toString();
 

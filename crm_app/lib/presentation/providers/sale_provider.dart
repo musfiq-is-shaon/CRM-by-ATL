@@ -3,7 +3,11 @@ import '../../core/utils/async_load_helper.dart';
 import '../../data/models/sale_model.dart';
 import '../../data/models/company_model.dart';
 import '../../data/models/user_model.dart';
+import '../../data/models/approval_document.dart';
+import '../../data/models/task_model.dart';
+import '../../data/repositories/approvals_repository.dart';
 import '../../data/repositories/sale_repository.dart';
+import '../../data/repositories/task_repository.dart';
 import '../../data/repositories/company_repository.dart';
 import '../../data/repositories/user_repository.dart';
 
@@ -365,6 +369,13 @@ class SalesNotifier extends StateNotifier<SalesState> {
     String? nextAction,
     DateTime? nextActionDate,
   }) async {
+    final existingSale = state.sales.where((s) => s.id == id).firstOrNull;
+    if (existingSale != null && existingSale.isClosedWon) {
+      state = state.copyWith(
+        error: 'Closed Won deals cannot be updated.',
+      );
+      return;
+    }
     try {
       final sale = await _saleRepository.updateSale(
         id: id,
@@ -377,7 +388,6 @@ class SalesNotifier extends StateNotifier<SalesState> {
         nextActionDate: nextActionDate,
       );
 
-      final existingSale = state.sales.where((s) => s.id == id).firstOrNull;
       Company? company = existingSale?.company;
 
       if (companyId != null && companyId != existingSale?.companyId) {
@@ -414,6 +424,13 @@ class SalesNotifier extends StateNotifier<SalesState> {
     String? note,
     String? changedByUserId,
   }) async {
+    final existingSale = state.sales.where((s) => s.id == id).firstOrNull;
+    if (existingSale != null && existingSale.isClosedWon) {
+      state = state.copyWith(
+        error: 'Closed Won deals cannot be updated.',
+      );
+      return;
+    }
     try {
       final sale = await _saleRepository.changeSaleStatus(
         id: id,
@@ -422,7 +439,6 @@ class SalesNotifier extends StateNotifier<SalesState> {
         changedByUserId: changedByUserId,
       );
 
-      final existingSale = state.sales.where((s) => s.id == id).firstOrNull;
       final updatedSale = sale.copyWith(
         company: existingSale?.company ?? sale.company,
         createdByUser: existingSale?.createdByUser ?? sale.createdByUser,
@@ -519,4 +535,26 @@ final saleLogsProvider =
     FutureProvider.family<List<SaleLog>, String>((ref, saleId) async {
   final saleRepository = ref.watch(saleRepositoryProvider);
   return saleRepository.getSaleLogs(saleId);
+});
+
+final companyDealsProvider =
+    FutureProvider.autoDispose.family<List<Sale>, String>((ref, companyId) {
+  return ref.watch(saleRepositoryProvider).getSales(companyId: companyId);
+});
+
+final companyTasksProvider =
+    FutureProvider.autoDispose.family<List<Task>, String>((ref, companyId) {
+  return ref.watch(taskRepositoryProvider).getTasks(companyId: companyId);
+});
+
+typedef CompanyQuoteKey = ({String id, String name});
+
+final companyQuotesProvider = FutureProvider.autoDispose
+    .family<List<ApprovalDocument>, CompanyQuoteKey>((ref, company) async {
+  final deals = await ref.watch(companyDealsProvider(company.id).future);
+  return ref.watch(approvalsRepositoryProvider).quotesForCompany(
+        companyId: company.id,
+        companyName: company.name,
+        saleIds: deals.map((sale) => sale.id).toSet(),
+      );
 });

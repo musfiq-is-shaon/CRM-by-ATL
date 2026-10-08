@@ -4,9 +4,10 @@ import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/lunch_model.dart';
 import '../../widgets/avatar_widget.dart';
+import '../../widgets/crm_card.dart';
 import 'lunch_ui_helpers.dart';
 
-/// Card-style poll option — matches My Lunch reference layout.
+/// Compact poll choice: kind rail, share, and who voted.
 class LunchPollOptionCard extends StatelessWidget {
   const LunchPollOptionCard({
     super.key,
@@ -29,212 +30,96 @@ class LunchPollOptionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final kind = option.kind;
-    final kindColor = lunchOptionKindColor(kind, cs);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = LunchCardTone.title(dark);
     final count = option.effectiveVoteCount;
     final fraction = totalVotes > 0 ? count / totalVotes : 0.0;
     final inactive = dimmed && !selected;
-    final borderColor = selected
+    final share = fraction.clamp(0.0, 1.0);
+    final track = dark ? const Color(0xFF3A3A3A) : const Color(0xFFE4E0D8);
+    final bar = selected
         ? lunchBrandOrange
-        : inactive
-            ? cs.outline.withValues(alpha: 0.18)
-            : cs.outline.withValues(alpha: 0.3);
-    final bgColor = selected
-        ? lunchBrandOrange.withValues(alpha: inactive ? 0.03 : 0.04)
-        : inactive
-            ? cs.surfaceContainerHighest.withValues(alpha: 0.45)
-            : cs.surface;
-    final labelColor = inactive ? textSecondary.withValues(alpha: 0.75) : textPrimary;
-    final iconBg = selected
-        ? lunchBrandOrange
-        : inactive
-            ? cs.outline.withValues(alpha: 0.12)
-            : kindColor.withValues(alpha: 0.12);
-    final iconFg = selected
-        ? Colors.white
-        : inactive
-            ? textSecondary.withValues(alpha: 0.55)
-            : kindColor;
-    final progressBg = inactive
-        ? cs.surfaceContainerHighest
-        : const Color(0xFFFEF3C7);
-    final progressFg = selected
-        ? lunchBrandOrange
-        : inactive
-            ? cs.outline.withValues(alpha: 0.35)
-            : const Color(0xFFFDE68A);
-    final radius = compact ? 10.0 : 14.0;
-    final iconSize = compact ? 32.0 : 40.0;
-    final iconGlyph = compact ? 16.0 : 20.0;
-    final labelSize = compact ? 13.0 : 15.0;
-    final gap = compact ? 6.0 : 10.0;
-    final cardPad = compact
-        ? const EdgeInsets.fromLTRB(8, 8, 8, 7)
-        : const EdgeInsets.fromLTRB(12, 12, 12, 10);
-    final checkSize = compact ? 20.0 : 26.0;
-    final checkIcon = compact ? 13.0 : 16.0;
+        : (count > 0 ? lunchBrandGreen : track);
 
     return Padding(
-      padding: EdgeInsets.only(bottom: compact ? 10 : 12),
+      padding: EdgeInsets.only(bottom: compact ? 12 : 14),
       child: Opacity(
-        opacity: inactive ? 0.52 : 1,
+        opacity: inactive ? 0.48 : 1,
         child: Material(
           color: Colors.transparent,
           child: InkWell(
             onTap: enabled ? onTap : null,
-            borderRadius: BorderRadius.circular(radius),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: compact ? 52 : 60),
-              child: Container(
-                padding: cardPad,
-                decoration: BoxDecoration(
-                  color: bgColor,
-                  borderRadius: BorderRadius.circular(radius),
-                  border: Border.all(
-                    color: borderColor,
-                    width: selected ? (compact ? 1.5 : 2) : 1,
-                  ),
-                  boxShadow: compact || inactive
-                      ? null
-                      : [
-                          BoxShadow(
-                            color: cs.shadow.withValues(alpha: 0.04),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: iconSize,
-                          height: iconSize,
-                          decoration: BoxDecoration(
-                            color: iconBg,
-                            borderRadius:
-                                BorderRadius.circular(compact ? 8 : 10),
-                          ),
-                          child: Icon(
-                            lunchOptionKindIcon(kind),
-                            size: iconGlyph,
-                            color: iconFg,
-                          ),
+            enableFeedback: false,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      if (selected) ...[
+                        const Icon(
+                          Icons.check_rounded,
+                          size: 18,
+                          color: lunchBrandOrange,
                         ),
-                        SizedBox(width: compact ? 8 : 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              MediaQuery.withClampedTextScaling(
-                                minScaleFactor: 0.85,
-                                maxScaleFactor: 1.25,
-                                child: Wrap(
-                                  spacing: compact ? 4 : 6,
-                                  runSpacing: compact ? 2 : 4,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Text(
-                                      option.label,
-                                      style: TextStyle(
-                                        fontSize: labelSize,
-                                        fontWeight: FontWeight.w700,
-                                        color: labelColor,
-                                        height: 1.15,
-                                      ),
-                                    ),
-                                    if (selected)
-                                      Container(
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: compact ? 6 : 8,
-                                          vertical: compact ? 1 : 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: lunchBrandOrange,
-                                          borderRadius: BorderRadius.circular(5),
-                                        ),
-                                        child: Text(
-                                          'YOUR VOTE',
-                                          style: TextStyle(
-                                            fontSize: compact ? 8 : 9,
-                                            fontWeight: FontWeight.w800,
-                                            color: Colors.white,
-                                            letterSpacing: 0.3,
-                                          ),
-                                        ),
-                                      ),
-                                    lunchOptionTypeBadge(
-                                      option.optionType,
-                                      fontSize: compact ? 8 : 9,
-                                      shortLabel: true,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (option.voters.isNotEmpty || count > 0) ...[
-                                SizedBox(height: compact ? 4 : 8),
-                                Row(
-                                  children: [
-                                    if (option.voters.isNotEmpty)
-                                      Expanded(
-                                        child: LunchVoterAvatarStack(
-                                          voters: option.voters,
-                                          compact: compact,
-                                        ),
-                                      )
-                                    else
-                                      const Spacer(),
-                                    Text(
-                                      '$count ${count == 1 ? 'vote' : 'votes'}',
-                                      style: TextStyle(
-                                        fontSize: compact ? 10 : 12,
-                                        fontWeight: FontWeight.w500,
-                                        color: textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        if (selected) ...[
-                          SizedBox(width: compact ? 4 : 6),
-                          Container(
-                            width: checkSize,
-                            height: checkSize,
-                            decoration: const BoxDecoration(
-                              color: lunchBrandOrange,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.check_rounded,
-                              size: checkIcon,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
+                        const SizedBox(width: 4),
                       ],
-                    ),
-                    SizedBox(height: gap),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: LinearProgressIndicator(
-                        value: fraction.clamp(0.0, 1.0),
-                        minHeight: compact ? 3 : 5,
-                        backgroundColor: progressBg,
-                        color: progressFg,
+                      Expanded(
+                        child: Text(
+                          option.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: compact ? 14 : 15,
+                            fontWeight: FontWeight.w500,
+                            color: textPrimary,
+                            height: 1.2,
+                          ),
+                        ),
+                      ),
+                      if (option.voters.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        LunchVoterAvatarStack(
+                          voters: option.voters,
+                          compact: true,
+                        ),
+                      ],
+                      const SizedBox(width: 8),
+                      Text(
+                        '$count',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                          height: 1,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: SizedBox(
+                      height: 6,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(end: share),
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, value, _) {
+                          return LinearProgressIndicator(
+                            value: count == 0 ? 0 : value,
+                            minHeight: 6,
+                            backgroundColor: track,
+                            color: bar,
+                          );
+                        },
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -265,14 +150,14 @@ class LunchPollOptionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final textSecondary = LunchCardTone.subtitle(dark);
     final voteAccent = enabled
-        ? lunchBrandPurple
+        ? (dark ? const Color(0xFFC4B5FD) : const Color(0xFF4F46E5))
         : textSecondary.withValues(alpha: 0.45);
     final count = option.effectiveVoteCount;
     final fraction = totalVotes > 0 ? count / totalVotes : 0.0;
-    final labelColor = enabled ? voteAccent : textSecondary;
+    final labelColor = enabled ? LunchCardTone.title(dark) : textSecondary;
     final radioColor = voteAccent;
     final rowPad = compact ? 5.0 : 10.0;
     final radioSize = compact ? 20.0 : 22.0;
@@ -311,7 +196,7 @@ class LunchPollOptionRow extends StatelessWidget {
                         option.label,
                         style: TextStyle(
                           fontSize: labelSize,
-                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                           color: labelColor,
                         ),
                       ),
@@ -324,7 +209,7 @@ class LunchPollOptionRow extends StatelessWidget {
                               child: LinearProgressIndicator(
                                 value: fraction.clamp(0.0, 1.0),
                                 minHeight: barHeight,
-                                backgroundColor: cs.surfaceContainerHighest,
+                                backgroundColor: LunchCardTone.well(dark),
                                 color: voteAccent,
                               ),
                             ),
@@ -333,7 +218,7 @@ class LunchPollOptionRow extends StatelessWidget {
                           Text(
                             '$count',
                             style: TextStyle(
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                               fontSize: compact ? 12 : 13,
                               color: labelColor,
                             ),
@@ -371,7 +256,11 @@ class LunchVoterAvatarStack extends StatelessWidget {
     final size = compact ? 20.0 : 24.0;
     final step = compact ? 16.0 : 20.0;
     final stackHeight = compact ? 22.0 : 28.0;
+    final extra = voters.length > shown.length;
+    final slots = shown.length + (extra ? 1 : 0);
+    final width = slots <= 1 ? size : size + (slots - 1) * step;
     return SizedBox(
+      width: width,
       height: stackHeight,
       child: Stack(
         clipBehavior: Clip.none,
@@ -395,12 +284,17 @@ class LunchVoterAvatarStack extends StatelessWidget {
               left: shown.length * step,
               child: CircleAvatar(
                 radius: compact ? 10 : 12,
-                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+                backgroundColor: LunchCardTone.well(
+                  Theme.of(context).brightness == Brightness.dark,
+                ),
                 child: Text(
                   '+${voters.length - 6}',
                   style: TextStyle(
                     fontSize: compact ? 8 : 9,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
+                    color: LunchCardTone.title(
+                      Theme.of(context).brightness == Brightness.dark,
+                    ),
                   ),
                 ),
               ),
@@ -457,7 +351,8 @@ class _TypeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = lunchBrandPurple;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final accent = dark ? const Color(0xFFC4B5FD) : const Color(0xFF4F46E5);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(6),
@@ -475,7 +370,7 @@ class _TypeChip extends StatelessWidget {
           label,
           style: TextStyle(
             fontSize: 10,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             color: accent,
             letterSpacing: 0.2,
           ),

@@ -40,12 +40,11 @@ class Task {
       title: json['title']?.toString() ?? '',
       note: json['note']?.toString(),
       companyId: json['companyId']?.toString() ??
+          json['company_id']?.toString() ??
           (json['company'] is Map
               ? (json['company']['id'] ?? json['company']['_id'])?.toString()
-              : json['company']?.toString()),
-      company: json['company'] is Map
-          ? Company.fromJson(Map<String, dynamic>.from(json['company'] as Map))
-          : null,
+              : null),
+      company: _taskCompany(json),
       dueDatetime: json['dueDatetime'] != null
           ? DateTime.tryParse(json['dueDatetime'].toString())
           : null,
@@ -58,7 +57,10 @@ class Task {
           ? User.fromJson(
               Map<String, dynamic>.from(json['assignByUser'] as Map),
             )
-          : null,
+          : _namedUser(
+              json['assignByUserId'],
+              json['assignByName'] ?? json['assignByUserName'],
+            ),
       assignToUserId: json['assignToUserId']?.toString() ??
           (json['assignToUser'] is Map
               ? (json['assignToUser']['id'] ?? json['assignToUser']['_id'])
@@ -68,7 +70,10 @@ class Task {
           ? User.fromJson(
               Map<String, dynamic>.from(json['assignToUser'] as Map),
             )
-          : null,
+          : _namedUser(
+              json['assignToUserId'],
+              json['assignToName'] ?? json['assignToUserName'],
+            ),
       status: json['status']?.toString() ?? 'pending',
       actorUserId: json['actorUserId']?.toString(),
       createdAt: json['createdAt'] != null
@@ -102,9 +107,63 @@ class Task {
   bool get isCancelled => status == 'cancelled';
 
   bool get isOverdue {
-    if (dueDatetime == null) return false;
-    return DateTime.now().isAfter(dueDatetime!) && !isCompleted;
+    if (dueDatetime == null || isCompleted || isCancelled) return false;
+    final due = dueDatetime!.toLocal();
+    final dueDay = DateTime(due.year, due.month, due.day);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return dueDay.isBefore(today);
   }
+
+  /// Calendar distance to the due date. Empty once the task is finished.
+  String? get remainingLabel {
+    if (dueDatetime == null || isCompleted || isCancelled) return null;
+    final due = dueDatetime!.toLocal();
+    final dueDay = DateTime(due.year, due.month, due.day);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final days = dueDay.difference(today).inDays;
+    if (days < 0) return 'Late · ${days.abs()}d';
+    if (days == 0) return 'Today';
+    if (days == 1) return 'Tomorrow';
+    return '${days}d';
+  }
+}
+
+String? _taskText(dynamic value) {
+  if (value == null) return null;
+  final text = value.toString().trim();
+  if (text.isEmpty || text == 'null') return null;
+  return text;
+}
+
+Company? _taskCompany(Map<String, dynamic> json) {
+  final raw = json['company'];
+  final flat = _taskText(json['companyName']) ?? _taskText(json['company_name']);
+  if (raw is Map) {
+    final parsed = Company.fromJson(Map<String, dynamic>.from(raw));
+    if (parsed.name.trim().isNotEmpty) return parsed;
+    if (flat == null) return null;
+    return Company(
+      id: parsed.id.isNotEmpty
+          ? parsed.id
+          : (json['companyId']?.toString() ?? ''),
+      name: flat,
+      location: parsed.location,
+      country: parsed.country,
+    );
+  }
+  if (flat == null) return null;
+  return Company(
+    id: json['companyId']?.toString() ?? json['company_id']?.toString() ?? '',
+    name: flat,
+  );
+}
+
+User? _namedUser(dynamic id, dynamic name) {
+  final label = _taskText(name);
+  if (label == null) return null;
+  return User(id: id?.toString() ?? '', name: label, email: '');
 }
 
 class TaskLog {

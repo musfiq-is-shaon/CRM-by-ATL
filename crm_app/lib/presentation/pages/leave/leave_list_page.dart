@@ -3,18 +3,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/rbac_page_keys.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
+import '../../../core/theme/app_page_transitions.dart';
+import '../../../data/models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/rbac_provider.dart'
     show rbacMeProvider, leaveManagementElevatedProvider;
 import '../../providers/leave_provider.dart';
+import '../../providers/user_provider.dart';
 import '../../../data/models/leave_model.dart';
 import '../../../core/utils/async_load_helper.dart';
-import '../../widgets/crm_card.dart';
+import '../../widgets/searchable_dropdown.dart';
 import '../../widgets/themed_panel.dart';
-import '../../widgets/app_semantic_pill.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/list_page_state.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/ops/ops.dart';
 import 'leave_apply_page.dart';
 import 'leave_balances_page.dart';
 import 'leave_detail_page.dart';
@@ -29,35 +32,23 @@ class LeaveListPage extends ConsumerStatefulWidget {
 }
 
 class _LeaveListPageState extends ConsumerState<LeaveListPage> {
-  late final TextEditingController _adminUserIdsController;
+  /// Null until the person picker is changed. Apply then keeps any saved ids.
+  String? _pickedUserId;
+  bool _personTouched = false;
 
   @override
   void initState() {
     super.initState();
-    _adminUserIdsController = TextEditingController();
     if (kLeaveModuleComingSoon) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(leaveProvider.notifier).bootstrapList();
-      final uid = ref.read(leaveProvider).adminAllFilters.userIds;
-      if (uid.isNotEmpty) _adminUserIdsController.text = uid;
+      ref.read(usersProvider.notifier).loadUsers();
     });
-  }
-
-  @override
-  void dispose() {
-    _adminUserIdsController.dispose();
-    super.dispose();
   }
 
   String _fmtDay(DateTime d) {
     final x = d.toLocal();
     return '${x.year}-${x.month.toString().padLeft(2, '0')}-${x.day.toString().padLeft(2, '0')}';
-  }
-
-  static String _formatLeaveBalance(num v) {
-    final d = v.toDouble();
-    if (d == d.roundToDouble()) return d.round().toString();
-    return d.toStringAsFixed(1);
   }
 
   @override
@@ -67,12 +58,12 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
     }
 
     final state = ref.watch(leaveProvider);
+    final usersState = ref.watch(usersProvider);
     final leaveElevated = ref.watch(leaveManagementElevatedProvider);
     final jwtAdmin = ref.watch(isAdminProvider);
     final me = ref.watch(rbacMeProvider);
     final hasHrModule = me?.hasNav(RbacPageKey.hr) ?? false;
     final showHrAdminEntry = jwtAdmin || hasHrModule;
-    final bg = AppThemeColors.backgroundColor(context);
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final borderColor = AppThemeColors.borderColor(context);
@@ -98,306 +89,64 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
       }
     });
 
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Leave',
-        actions: [
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert),
-            onSelected: (value) {
-              if (value == 'balances') {
-                Navigator.push<void>(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => const LeaveBalancesPage(),
-                  ),
-                );
-              } else if (value == 'hr_admin' && showHrAdminEntry) {
-                Navigator.push<void>(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => const LeaveHrAdminPage(),
-                  ),
-                );
-              }
-            },
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: 'balances',
-                child: Text('Leave balances'),
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.leave,
+      title: 'Leave',
+      subtitle: 'Requests & balances',
+      heroTrailing: PopupMenuButton<String>(
+        icon: Icon(
+          Icons.more_vert,
+          color: ModuleAtmosphere.of(
+            ModuleKind.leave,
+            scheme: Theme.of(context).colorScheme,
+          ).onHero,
+        ),
+        onSelected: (value) {
+          if (value == 'balances') {
+            Navigator.push<void>(
+              context,
+              AppPageRoute<void>(
+                builder: (_) => const LeaveBalancesPage(),
               ),
-              if (showHrAdminEntry)
-                const PopupMenuItem(
-                  value: 'hr_admin',
-                  child: Text('HR: types, weekends, holidays'),
-                ),
-            ],
+            );
+          } else if (value == 'hr_admin' && showHrAdminEntry) {
+            Navigator.push<void>(
+              context,
+              AppPageRoute<void>(
+                builder: (_) => const LeaveHrAdminPage(),
+              ),
+            );
+          }
+        },
+        itemBuilder: (context) => [
+          const PopupMenuItem(
+            value: 'balances',
+            child: Text('Leave balances'),
           ),
+          if (showHrAdminEntry)
+            const PopupMenuItem(
+              value: 'hr_admin',
+              child: Text('HR: types, weekends, holidays'),
+            ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          await Navigator.push<void>(
-            context,
-            MaterialPageRoute<void>(builder: (_) => const LeaveApplyPage()),
-          );
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('Apply'),
-      ),
+      onFabPressed: () async {
+        await showOpsFormSheet<void>(
+          context: context,
+          builder: (_) => const LeaveApplyPage(),
+        );
+      },
+      fabTooltip: 'Apply for leave',
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: AppThemeColors.pagePaddingTop,
-            child: ThemedPanel(
-              borderRadius: AppRadius.lg,
-              padding: const EdgeInsets.fromLTRB(12, 10, 8, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.pie_chart_outline, size: 20, color: primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Your remaining leave',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: textPrimary,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                      if (state.balancesLoading)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: primary,
-                            ),
-                          ),
-                        )
-                      else
-                        IconButton(
-                          icon: const Icon(Icons.refresh, size: 22),
-                          tooltip: 'Refresh balances',
-                          color: textSecondary,
-                          onPressed: () =>
-                              ref.read(leaveProvider.notifier).loadMyBalances(),
-                        ),
-                    ],
-                  ),
-                  if (state.balancesError != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      state.balancesError!,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppThemeColors.errorForeground(context),
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
-                  if (!state.balancesLoading &&
-                      state.balancesError == null &&
-                      state.myBalances.isEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      'No balances on file yet. HR can allocate days (menu → Leave balances).',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: textSecondary,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
-                  if (state.myBalances.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                      decoration: BoxDecoration(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      child: Column(
-                        children: [
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              'All values are in days',
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: textSecondary,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 4,
-                                child: Text(
-                                  'Leave type',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: textSecondary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Text(
-                                  'Cred',
-                                  textAlign: TextAlign.end,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: textSecondary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Text(
-                                  'Rem',
-                                  textAlign: TextAlign.end,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: textSecondary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Text(
-                                  'Add',
-                                  textAlign: TextAlign.end,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Theme.of(context).colorScheme.error,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          for (final entry
-                              in state.myBalances.asMap().entries) ...[
-                            if (entry.key > 0) const Divider(height: 10),
-                            Builder(
-                              builder: (context) {
-                                final cs = Theme.of(context).colorScheme;
-                                final row = entry.value;
-                                final label =
-                                    row.leaveTypeName ?? row.leaveTypeId;
-                                final credited = row.creditedDays;
-                                final remaining = row.remainingDays ?? 0;
-                                final additional =
-                                    row.additionalOutstandingDays ?? 0;
-                                final muted = row.isActive == false;
-                                final rowColor = muted
-                                    ? cs.onSurfaceVariant
-                                    : textPrimary;
-                                return Row(
-                                  children: [
-                                    Expanded(
-                                      flex: 4,
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              label,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: rowColor,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                          ),
-                                          if (muted) ...[
-                                            const SizedBox(width: 4),
-                                            Icon(
-                                              Icons.block,
-                                              size: 12,
-                                              color: cs.onSurfaceVariant,
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: Text(
-                                        credited == null
-                                            ? '-'
-                                            : _formatLeaveBalance(credited),
-                                        textAlign: TextAlign.end,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: rowColor,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: Text(
-                                        _formatLeaveBalance(remaining),
-                                        textAlign: TextAlign.end,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: rowColor,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: Text(
-                                        _formatLeaveBalance(additional),
-                                        textAlign: TextAlign.end,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: additional > 0
-                                              ? cs.error
-                                              : rowColor,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                          ],
-                          const SizedBox(height: 4),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: Text(
-                              'Cred: Credited  Rem: Remaining  Add: Additional used',
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+          _LeaveBalanceStrip(
+            balances: state.myBalances,
+            loading: state.balancesLoading,
+            error: state.balancesError,
+            textSecondary: textSecondary,
+            onRefresh: () =>
+                ref.read(leaveProvider.notifier).loadMyBalances(),
           ),
           if (showTeamChip || showAllChip)
             Padding(
@@ -555,26 +304,53 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      TextField(
-                        controller: _adminUserIdsController,
-                        decoration: const InputDecoration(
-                          labelText: 'User IDs (comma-separated)',
-                          hintText: 'Optional',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        style: TextStyle(color: textPrimary),
+                      Builder(
+                        builder: (context) {
+                          final storedIds = state.adminAllFilters.userIds
+                              .split(',')
+                              .map((s) => s.trim())
+                              .where((s) => s.isNotEmpty)
+                              .toList();
+                          final displayId = _personTouched
+                              ? _pickedUserId
+                              : (storedIds.isEmpty ? null : storedIds.first);
+                          User? selectedPerson;
+                          for (final user in usersState.users) {
+                            if (user.id == displayId) {
+                              selectedPerson = user;
+                              break;
+                            }
+                          }
+                          return SearchableDropdown<User>(
+                            items: usersState.users,
+                            value: selectedPerson,
+                            hintText: 'All people',
+                            labelText: 'Person',
+                            isLoading: usersState.isLoading,
+                            dropdownColor: cardFill,
+                            textColor: textPrimary,
+                            hintColor: textSecondary,
+                            itemLabelBuilder: (u) => u.name,
+                            onChanged: (user) {
+                              setState(() {
+                                _personTouched = true;
+                                _pickedUserId = user?.id;
+                              });
+                            },
+                          );
+                        },
                       ),
                       const SizedBox(height: 8),
                       Row(
                         children: [
                           FilledButton(
                             onPressed: () {
+                              final userIds = _personTouched
+                                  ? (_pickedUserId ?? '')
+                                  : state.adminAllFilters.userIds;
                               ref
                                   .read(leaveProvider.notifier)
-                                  .patchAdminAllFilters(
-                                    userIds: _adminUserIdsController.text,
-                                  );
+                                  .patchAdminAllFilters(userIds: userIds);
                               ref
                                   .read(leaveProvider.notifier)
                                   .applyAdminAllFiltersAndReload();
@@ -584,7 +360,10 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
                           const SizedBox(width: 8),
                           TextButton(
                             onPressed: () {
-                              _adminUserIdsController.clear();
+                              setState(() {
+                                _personTouched = false;
+                                _pickedUserId = null;
+                              });
                               ref
                                   .read(leaveProvider.notifier)
                                   .clearAdminAllFilters();
@@ -612,11 +391,9 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
               emptyIcon: Icons.event_busy_outlined,
               emptyButtonText: 'Apply for leave',
               onEmptyAction: () {
-                Navigator.push<void>(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => const LeaveApplyPage(),
-                  ),
+                showOpsFormSheet<void>(
+                  context: context,
+                  builder: (_) => const LeaveApplyPage(),
                 );
               },
               content: RefreshIndicator(
@@ -644,14 +421,13 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
                             final showTeamActions = isTeam && entry.isPending;
                             return _LeaveTile(
                               entry: entry,
-                              textPrimary: textPrimary,
-                              textSecondary: textSecondary,
+                              staggerIndex: i,
                               showApplicant: state.scope != LeaveListScope.mine,
                               onTileTap: canOpenLeaveDetail
                                   ? () {
                                       Navigator.push<void>(
                                         context,
-                                        MaterialPageRoute<void>(
+                                        AppPageRoute<void>(
                                           builder: (_) =>
                                               LeaveDetailPage(leaveId: entry.id),
                                         ),
@@ -677,22 +453,11 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
   }
 
   Future<void> _confirmApproveTeam(BuildContext context, String leaveId) async {
-    final ok = await showDialog<bool>(
+    final ok = await showOpsConfirmDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Approve leave'),
-        content: const Text('Approve this leave request?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Approve'),
-          ),
-        ],
-      ),
+      title: 'Approve leave',
+      message: 'Approve this leave request?',
+      confirmLabel: 'Approve',
     );
     if (ok != true || !context.mounted) return;
     try {
@@ -719,6 +484,10 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Reject leave'),
         content: TextField(
+          scrollPadding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+          ),
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           controller: controller,
           decoration: const InputDecoration(
             labelText: 'Reason',
@@ -766,13 +535,13 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
   }
 
   Widget _buildComingSoon(BuildContext context) {
-    final bg = AppThemeColors.backgroundColor(context);
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
 
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppThemeColors.appBarTitle(context, 'Leave'),
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.leave,
+      title: 'Leave',
+      subtitle: 'Coming soon',
       body: Center(
         child: Padding(
           padding: AppThemeColors.pagePaddingAll,
@@ -810,8 +579,7 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
 class _LeaveTile extends StatelessWidget {
   const _LeaveTile({
     required this.entry,
-    required this.textPrimary,
-    required this.textSecondary,
+    required this.staggerIndex,
     required this.showApplicant,
     this.onTileTap,
     this.onApprove,
@@ -819,8 +587,7 @@ class _LeaveTile extends StatelessWidget {
   });
 
   final LeaveEntry entry;
-  final Color textPrimary;
-  final Color textSecondary;
+  final int staggerIndex;
   final bool showApplicant;
   final VoidCallback? onTileTap;
   final VoidCallback? onApprove;
@@ -886,166 +653,175 @@ class _LeaveTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
-    final tonal = AppThemeColors.tonalForAccent(context, primary);
     final daysLine = _daysSummaryLine();
+    final subtitleParts = <String>[
+      if (showApplicant &&
+          entry.userName != null &&
+          entry.userName!.isNotEmpty)
+        entry.userName!,
+      _dateRange(),
+      if (entry.isHalfDay == true) 'Half day',
+      ?daysLine,
+      if (_isAdditionalLeave)
+        'Additional ${_formatAdditionalDays(entry.additionalLeaveDays!)}',
+    ];
 
-    return CRMCard(
-      margin: AppThemeColors.cardListItemMargin,
-      onTap: onTileTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final canReview = onApprove != null && onReject != null;
+    return OpsListCard(
+      staggerIndex: staggerIndex,
+      title: entry.leaveTypeName ?? entry.leaveTypeId ?? 'Leave request',
+      subtitle: subtitleParts.isEmpty ? null : subtitleParts.join(' · '),
+      leading: OpsListCard.iconChip(
+        context,
+        icon: Icons.event_available_outlined,
+        color: primary,
+      ),
+      trailing: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: tonal.background,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.event_available_outlined,
-                  color: tonal.foreground,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            entry.leaveTypeName ??
-                                entry.leaveTypeId ??
-                                'Leave request',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: textPrimary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        StatusBadge(status: entry.status, type: 'leave'),
-                      ],
-                    ),
-                    if (_isAdditionalLeave) ...[
-                      const SizedBox(height: 6),
-                      AppSemanticPill(
-                        label:
-                            'Additional leave (${_formatAdditionalDays(entry.additionalLeaveDays!)})',
-                        tone: AppSemanticTone.warning,
-                      ),
-                    ],
-                    if (showApplicant &&
-                        entry.userName != null &&
-                        entry.userName!.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        entry.userName!,
-                        style: TextStyle(fontSize: 13, color: textSecondary),
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Icon(Icons.date_range, size: 18, color: textSecondary),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            _dateRange(),
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: textSecondary,
-                            ),
-                          ),
-                        ),
-                        if (entry.isHalfDay == true)
-                          Text(
-                            'Half day',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: textSecondary,
-                              fontStyle: FontStyle.italic,
-                            ),
-                          ),
-                      ],
-                    ),
-                    if (daysLine != null) ...[
-                      const SizedBox(height: 6),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.timelapse_outlined,
-                            size: 18,
-                            color: textSecondary,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              daysLine,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: textPrimary,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (entry.reason != null &&
-                        entry.reason!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        entry.reason!.trim(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: textSecondary,
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (onApprove != null && onReject != null) ...[
-            const SizedBox(height: 14),
+          StatusBadge(status: entry.status, type: 'leave', compact: true),
+          if (canReview)
             Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: onReject,
-                    icon: const Icon(Icons.close, size: 18),
-                    label: const Text('Reject'),
+                TextButton(
+                  onPressed: onReject,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
+                  child: const Text('Reject'),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: primary,
-                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                    ),
-                    onPressed: onApprove,
-                    icon: const Icon(Icons.check, size: 18),
-                    label: const Text('Approve'),
+                TextButton(
+                  onPressed: onApprove,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
+                  child: const Text('Approve'),
                 ),
               ],
             ),
-          ],
+        ],
+      ),
+      onTap: onTileTap,
+      showChevron: !canReview,
+    );
+  }
+}
+
+String _balanceLabel(String? name, bool dense) {
+  final label = (name == null || name.trim().isEmpty) ? 'Leave' : name.trim();
+  if (!dense) return label;
+  final word = label.split(RegExp(r'\s+')).first;
+  return word.isEmpty ? label : word;
+}
+
+class _LeaveBalanceStrip extends StatelessWidget {
+  const _LeaveBalanceStrip({
+    required this.balances,
+    required this.loading,
+    required this.error,
+    required this.textSecondary,
+    required this.onRefresh,
+  });
+
+  final List<LeaveBalanceRow> balances;
+  final bool loading;
+  final String? error;
+  final Color textSecondary;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final refresh = loading
+        ? const SizedBox(
+            width: 32,
+            height: 32,
+            child: Padding(
+              padding: EdgeInsets.all(8),
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          )
+        : IconButton(
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            tooltip: 'Refresh balances',
+            color: textSecondary,
+            onPressed: onRefresh,
+          );
+
+    final dense = balances.length > 3;
+    final meters = [
+      for (var i = 0; i < balances.length; i++)
+        OpsBalanceMeter(
+          label: _balanceLabel(balances[i].leaveTypeName, dense),
+          remaining: balances[i].remainingDays ?? balances[i].balance,
+          credited: balances[i].creditedDays ?? balances[i].balance,
+          extra: balances[i].additionalOutstandingDays,
+          accentIndex: i,
+          dense: dense,
+        ),
+    ];
+
+    return Padding(
+      padding: AppThemeColors.pagePaddingTop,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ThemedPanel(
+            borderRadius: AppRadius.lg,
+            padding: const EdgeInsets.fromLTRB(8, 6, 4, 8),
+            child: balances.isEmpty
+                ? Row(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: Text(
+                            error ??
+                                'No balances on file yet. HR can allocate days (menu → Leave balances).',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: error == null
+                                  ? textSecondary
+                                  : AppThemeColors.errorForeground(context),
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ),
+                      refresh,
+                    ],
+                  )
+                : Row(
+                    children: [
+                      for (var i = 0; i < meters.length; i++)
+                        Expanded(child: meters[i]),
+                      refresh,
+                    ],
+                  ),
+          ),
+          if (balances.isNotEmpty && error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: 4),
+              child: Text(
+                error!,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppThemeColors.errorForeground(context),
+                  height: 1.3,
+                ),
+              ),
+            ),
         ],
       ),
     );

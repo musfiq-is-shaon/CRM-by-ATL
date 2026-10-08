@@ -9,6 +9,7 @@ import 'core/services/fcm_service.dart';
 import 'core/navigation/app_navigator.dart';
 import 'core/services/notification_service.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/design_tokens.dart';
 import 'presentation/providers/accent_color_provider.dart';
 import 'presentation/providers/amoled_provider.dart';
 import 'presentation/providers/attendance_provider.dart';
@@ -38,17 +39,42 @@ class CRMApp extends ConsumerStatefulWidget {
   ConsumerState<CRMApp> createState() => _CRMAppState();
 }
 
-class _CRMAppState extends ConsumerState<CRMApp> with WidgetsBindingObserver {
+class _CRMAppState extends ConsumerState<CRMApp>
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   static const _minLaunchDuration = Duration(milliseconds: 300);
 
   /// [ref.listen] on auth may not run if the user is already authenticated when this widget mounts.
   bool _fcmNotificationBridgeRegistered = false;
   bool _launchHold = true;
+  bool _introFinished = false;
+  bool _splashFading = false;
+  bool _splashDismissed = false;
+  bool _splashFadeStarted = false;
+  late final AnimationController _splashFade;
+  late final AnimationController _enter;
+  late final CurvedAnimation _enterCurved;
+  late final Animation<Offset> _enterSlide;
+  late final Animation<double> _enterScale;
   Timer? _inAppNotificationPollTimer;
 
   @override
   void initState() {
     super.initState();
+    _splashFade = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 640),
+      value: 1,
+    );
+    _enter = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 640),
+    );
+    _enterCurved = CurvedAnimation(parent: _enter, curve: Curves.easeOutCubic);
+    _enterSlide = Tween<Offset>(
+      begin: const Offset(0, 0.06),
+      end: Offset.zero,
+    ).animate(_enterCurved);
+    _enterScale = Tween<double>(begin: 0.94, end: 1).animate(_enterCurved);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await Future.wait([
@@ -57,6 +83,7 @@ class _CRMAppState extends ConsumerState<CRMApp> with WidgetsBindingObserver {
       ]);
       if (!mounted) return;
       setState(() => _launchHold = false);
+      _tryFadeOutSplash();
     });
   }
 
@@ -76,6 +103,9 @@ class _CRMAppState extends ConsumerState<CRMApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     _inAppNotificationPollTimer?.cancel();
+    _splashFade.dispose();
+    _enter.dispose();
+    _enterCurved.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -109,6 +139,27 @@ class _CRMAppState extends ConsumerState<CRMApp> with WidgetsBindingObserver {
   void _stopInAppNotificationPolling() {
     _inAppNotificationPollTimer?.cancel();
     _inAppNotificationPollTimer = null;
+  }
+
+  /// Fades the opening screen off only after the wordmark and auth are ready,
+  /// with the next screen already painted underneath.
+  void _tryFadeOutSplash() {
+    if (!mounted || _splashDismissed || _splashFading || _splashFadeStarted) {
+      return;
+    }
+    if (!_introFinished || _launchHold) return;
+    final status = ref.read(authProvider).status;
+    if (status == AuthStatus.initial || status == AuthStatus.loading) return;
+    _splashFadeStarted = true;
+    setState(() => _splashFading = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _splashDismissed) return;
+      _splashFade.reverse();
+      _enter.forward().whenComplete(() {
+        if (!mounted) return;
+        setState(() => _splashDismissed = true);
+      });
+    });
   }
 
   @override
@@ -168,6 +219,9 @@ class _CRMAppState extends ConsumerState<CRMApp> with WidgetsBindingObserver {
         FcmService.instance.setForegroundSideEffects(null);
         _stopInAppNotificationPolling();
       }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _tryFadeOutSplash();
+      });
     });
 
     // Narrow triggers + debounced reschedule — full [AttendanceState] updates were
@@ -202,9 +256,6 @@ class _CRMAppState extends ConsumerState<CRMApp> with WidgetsBindingObserver {
     final themeMode = ref.watch(themeProvider);
     final accent = ref.watch(accentColorProvider);
     final amoledBlack = ref.watch(amoledDarkProvider);
-    final showLaunchLoader = _launchHold ||
-        authState.status == AuthStatus.initial ||
-        authState.status == AuthStatus.loading;
 
     return DynamicColorBuilder(
       builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
@@ -219,17 +270,49 @@ class _CRMAppState extends ConsumerState<CRMApp> with WidgetsBindingObserver {
             amoledBlack: amoledBlack,
           ),
           themeMode: themeMode,
-          // Short lerp: full-tree AnimatedTheme can feel heavy; keep duration small.
           themeAnimationStyle: AnimationStyle(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
+            duration: AppMotion.normal,
+            curve: AppMotion.standard,
           ),
           home: IosForceUpdateGate(
-            child: showLaunchLoader
-                ? const Scaffold(body: AppLaunchLoader())
-                : authState.status == AuthStatus.authenticated
-                    ? const ShellPage()
-                    : const LoginPage(),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (_splashFading || _splashDismissed)
+                  Positioned.fill(
+                    key: const ValueKey<String>('destination'),
+                    child: FadeTransition(
+                      opacity: _enterCurved,
+                      child: SlideTransition(
+                        position: _enterSlide,
+                        child: ScaleTransition(
+                          scale: _enterScale,
+                          child: authState.status == AuthStatus.authenticated
+                              ? const ShellPage()
+                              : const LoginPage(),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (!_splashDismissed)
+                  Positioned.fill(
+                    key: const ValueKey<String>('splash'),
+                    child: FadeTransition(
+                      opacity: _splashFade,
+                      child: IgnorePointer(
+                        ignoring: _splashFading,
+                        child: CinematicLaunch(
+                          onFinished: () {
+                            if (!mounted || _introFinished) return;
+                            setState(() => _introFinished = true);
+                            _tryFadeOutSplash();
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         );
       },

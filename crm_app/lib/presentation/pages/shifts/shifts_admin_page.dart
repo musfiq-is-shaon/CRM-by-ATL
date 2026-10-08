@@ -3,11 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/utils/async_load_helper.dart';
 import '../../../data/models/shift_model.dart';
+import '../../../data/models/user_model.dart';
+import '../../providers/user_provider.dart';
 import '../../../core/constants/rbac_page_keys.dart';
+import '../../../core/theme/app_page_transitions.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/rbac_provider.dart' show rbacMeProvider;
 import '../../providers/shift_provider.dart';
 import '../../widgets/list_page_state.dart';
+import '../../widgets/ops/ops.dart';
 import '../../widgets/loading_widget.dart';
 import 'shift_form_page.dart';
 
@@ -29,6 +33,7 @@ class _ShiftsAdminPageState extends ConsumerState<ShiftsAdminPage>
     _tabController = TabController(length: 2, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(shiftProvider.notifier).loadShifts();
+      ref.read(usersProvider.notifier).loadUsers();
     });
   }
 
@@ -38,108 +43,183 @@ class _ShiftsAdminPageState extends ConsumerState<ShiftsAdminPage>
     super.dispose();
   }
 
-  Future<void> _openAssign(WorkShift shift) async {
-    final userIdController = TextEditingController();
-    final result = await showDialog<Object?>(
+  String _peopleCount(int n) => n == 1 ? '1 person' : '$n people';
+
+  Future<void> _openAssign({WorkShift? shift, User? preset}) async {
+    await ref.read(usersProvider.notifier).loadUsers();
+    if (!mounted) return;
+    final usersState = ref.read(usersProvider);
+    final people = [...usersState.users]
+      ..sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
+    final templates = ref.read(shiftProvider).shifts;
+    var person = preset;
+    var chosen = shift;
+    var query = '';
+
+    final result = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Assign shift'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Shift: ${shift.name}'),
-            const SizedBox(height: 12),
-            TextField(
-              controller: userIdController,
-              decoration: const InputDecoration(
-                labelText: 'User ID',
-                hintText: 'MongoDB user id',
-                border: OutlineInputBorder(),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSt) {
+            final filtered = people.where((u) {
+              final q = query.trim().toLowerCase();
+              if (q.isEmpty) return true;
+              return u.name.toLowerCase().contains(q);
+            }).toList();
+            final inset = MediaQuery.viewInsetsOf(ctx).bottom;
+            return Padding(
+              padding: EdgeInsets.only(bottom: inset),
+              child: AlertDialog(
+                title: const Text('Assign shift'),
+                content: SizedBox(
+                  width: double.maxFinite,
+                  height: 380,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (shift != null)
+                        Text('Shift: ${shift.name}')
+                      else if (templates.isEmpty)
+                        const Text('No shift templates yet.')
+                      else
+                        DropdownButton<String>(
+                          isExpanded: true,
+                          value: chosen?.id.isNotEmpty == true
+                              ? chosen!.id
+                              : null,
+                          hint: const Text('Choose a shift'),
+                          items: [
+                            for (final template in templates)
+                              if (template.id.isNotEmpty)
+                                DropdownMenuItem(
+                                  value: template.id,
+                                  child: Text(template.name),
+                                ),
+                          ],
+                          onChanged: (id) {
+                            WorkShift? next;
+                            for (final template in templates) {
+                              if (template.id == id) {
+                                next = template;
+                                break;
+                              }
+                            }
+                            setSt(() => chosen = next);
+                          },
+                        ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        decoration: const InputDecoration(
+                          labelText: 'Search by name',
+                          prefixIcon: Icon(Icons.search),
+                          border: OutlineInputBorder(),
+                        ),
+                        onChanged: (value) => setSt(() => query = value),
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: people.isEmpty
+                            ? Text(
+                                usersState.error ?? 'No people found.',
+                                style: TextStyle(
+                                  color: AppThemeColors.textSecondaryColor(
+                                    ctx,
+                                  ),
+                                ),
+                              )
+                            : ListView.builder(
+                                itemCount: filtered.length,
+                                itemBuilder: (context, index) {
+                                  final user = filtered[index];
+                                  final selected = person?.id == user.id;
+                                  return ListTile(
+                                    selected: selected,
+                                    title: Text(
+                                      user.name.isEmpty
+                                          ? user.email
+                                          : user.name,
+                                    ),
+                                    subtitle: Text(user.email),
+                                    trailing: selected
+                                        ? const Icon(Icons.check)
+                                        : null,
+                                    onTap: () => setSt(() => person = user),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Cancel'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, 'unassign'),
+                    child: const Text('Unassign'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(ctx, 'assign'),
+                    child: const Text('Assign'),
+                  ),
+                ],
               ),
-              keyboardType: TextInputType.text,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Leave empty and tap Unassign to remove shift from a user (requires user ID).',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppThemeColors.textSecondaryColor(context),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'unassign'),
-            child: const Text('Unassign'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Assign'),
-          ),
-        ],
-      ),
+            );
+          },
+        );
+      },
     );
 
-    if (result == null || result == false) return;
-
-    final uid = userIdController.text.trim();
-    if (uid.isEmpty) {
+    if (result != 'assign' && result != 'unassign') return;
+    final selected = person;
+    if (selected == null || selected.id.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Enter a user ID')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Choose a person')),
+        );
+      }
+      return;
+    }
+    if (result == 'assign' && (chosen == null || chosen!.id.isEmpty)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Choose a shift')),
+        );
       }
       return;
     }
 
     try {
-      if (result == 'unassign') {
-        await ref
-            .read(shiftProvider.notifier)
-            .assignShift(userId: uid, shiftId: null);
-      } else {
-        await ref
-            .read(shiftProvider.notifier)
-            .assignShift(userId: uid, shiftId: shift.id);
-      }
+      await ref.read(shiftProvider.notifier).assignShift(
+            userId: selected.id,
+            shiftId: result == 'unassign' ? null : chosen!.id,
+          );
       if (mounted) {
         ref.invalidate(userShiftTimingsProvider);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Updated')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Updated')),
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e')),
+        );
       }
     }
   }
 
   Future<void> _confirmDelete(WorkShift shift) async {
-    final ok = await showDialog<bool>(
+    final ok = await showOpsConfirmDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete shift?'),
-        content: Text('Delete "${shift.name}"? This cannot be undone.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      title: 'Delete shift?',
+      message: 'Delete "${shift.name}"? This cannot be undone.',
+      confirmLabel: 'Delete',
+      isDestructive: true,
     );
     if (ok != true) return;
     try {
@@ -165,7 +245,6 @@ class _ShiftsAdminPageState extends ConsumerState<ShiftsAdminPage>
     final me = ref.watch(rbacMeProvider);
     final canManageShifts = jwtAdmin || (me?.hasNav(RbacPageKey.hr) ?? false);
     final state = ref.watch(shiftProvider);
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
 
     ref.listen<ShiftState>(shiftProvider, (prev, next) {
@@ -179,9 +258,9 @@ class _ShiftsAdminPageState extends ConsumerState<ShiftsAdminPage>
     });
 
     if (!canManageShifts) {
-      return Scaffold(
-        backgroundColor: AppThemeColors.backgroundColor(context),
-        appBar: AppThemeColors.appBarTitle(context, 'Shifts'),
+      return OpsModuleScaffold(
+      atmosphere: ModuleKind.shifts,
+        title: 'Shifts',
         body: Center(
           child: Padding(
             padding: AppThemeColors.pagePaddingAll,
@@ -195,51 +274,64 @@ class _ShiftsAdminPageState extends ConsumerState<ShiftsAdminPage>
       );
     }
 
-    return Scaffold(
-      backgroundColor: AppThemeColors.backgroundColor(context),
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Shifts',
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
-            onPressed: () {
-              ref.invalidate(userShiftTimingsProvider);
-              ref.read(shiftProvider.notifier).loadShifts(refresh: true);
-            },
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const [
-            Tab(text: 'Templates'),
-            Tab(text: 'Team roster'),
-          ],
-        ),
+    return OpsModuleScaffold(
+      atmosphere: ModuleKind.shifts,
+      title: 'Shifts',
+      subtitle: 'Templates & roster',
+      heroTrailing: OpsModuleScaffold.heroIconButton(
+        context: context,
+        icon: Icons.refresh,
+        tooltip: 'Refresh',
+        onPressed: () {
+          ref.invalidate(userShiftTimingsProvider);
+          ref.read(shiftProvider.notifier).loadShifts(refresh: true);
+        },
       ),
       floatingActionButton: AnimatedBuilder(
         animation: _tabController,
         builder: (context, _) {
           if (_tabController.index != 0) return const SizedBox.shrink();
-          return FloatingActionButton.extended(
+          return OpsCircularFab(
+            tooltip: 'New shift',
             onPressed: () async {
-              final created = await Navigator.of(context).push<bool>(
-                MaterialPageRoute(builder: (_) => const ShiftFormPage()),
+              final created = await showOpsFormSheet<bool>(
+                context: context,
+                builder: (_) => const ShiftFormPage(),
               );
               if (created == true && mounted) {
                 ref.invalidate(userShiftTimingsProvider);
                 ref.read(shiftProvider.notifier).loadShifts();
               }
             },
-            icon: const Icon(Icons.add),
-            label: const Text('New shift'),
           );
         },
       ),
-      body: TabBarView(
-        controller: _tabController,
+      body: Column(
         children: [
+          TabBar(
+            controller: _tabController,
+            labelColor: ModuleAtmosphere.pageInk(
+              ModuleKind.shifts,
+              Theme.of(context).brightness,
+            ),
+            unselectedLabelColor: ModuleAtmosphere.pageInk(
+              ModuleKind.shifts,
+              Theme.of(context).brightness,
+            ).withValues(alpha: 0.58),
+            indicatorColor: ModuleAtmosphere.pageInk(
+              ModuleKind.shifts,
+              Theme.of(context).brightness,
+            ),
+            dividerColor: Colors.transparent,
+            tabs: const [
+              Tab(text: 'Templates'),
+              Tab(text: 'Team roster'),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: [
           AsyncScreenView(
             isLoading: state.isLoading,
             isRefreshing: state.isRefreshing,
@@ -260,80 +352,51 @@ class _ShiftsAdminPageState extends ConsumerState<ShiftsAdminPage>
                   itemCount: state.shifts.length,
                   itemBuilder: (context, i) {
                     final s = state.shifts[i];
-                    return Card(
-                      margin: AppThemeColors.cardListItemMargin,
-                      child: ListTile(
-                        title: Text(
-                          s.name,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: textPrimary,
-                          ),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SizedBox(height: 4),
-                            Text(
-                              '${s.startTime} – ${s.endTime} · grace ${s.gracePeriod} min',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: textSecondary,
+                    return OpsListCard(
+                      title: s.name,
+                      subtitle: [
+                        '${s.startTime} – ${s.endTime}',
+                        _peopleCount(s.employeeIds.length),
+                        if (s.weekendDays.isNotEmpty) 'Off ${s.weekendDaysLabel}',
+                      ].join(' · '),
+                      leading: OpsListCard.iconChip(
+                        context,
+                        icon: Icons.schedule_outlined,
+                        color: Theme.of(context).colorScheme.secondary,
+                      ),
+                      showChevron: false,
+                      trailing: PopupMenuButton<String>(
+                        onSelected: (v) async {
+                          if (v == 'edit') {
+                            final ok = await Navigator.of(context).push<bool>(
+                              AppPageRoute(
+                                builder: (_) => ShiftFormPage(existing: s),
                               ),
-                            ),
-                            Text(
-                              'Weekend: ${s.weekendDaysLabel}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: textSecondary,
-                              ),
-                            ),
-                            if (s.employeeIds.isNotEmpty)
-                              Text(
-                                '${s.employeeIds.length} employee(s)',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: textSecondary,
-                                ),
-                              ),
-                          ],
-                        ),
-                        isThreeLine: true,
-                        trailing: PopupMenuButton<String>(
-                          onSelected: (v) async {
-                            if (v == 'edit') {
-                              final ok = await Navigator.of(context)
-                                  .push<bool>(
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          ShiftFormPage(existing: s),
-                                    ),
-                                  );
-                              if (ok == true && mounted) {
-                                ref.invalidate(userShiftTimingsProvider);
-                                ref.read(shiftProvider.notifier).loadShifts();
-                              }
-                            } else if (v == 'assign') {
-                              _openAssign(s);
-                            } else if (v == 'delete') {
-                              _confirmDelete(s);
+                            );
+                            if (ok == true && mounted) {
+                              ref.invalidate(userShiftTimingsProvider);
+                              ref.read(shiftProvider.notifier).loadShifts();
                             }
-                          },
-                          itemBuilder: (ctx) => [
-                            const PopupMenuItem(
-                              value: 'edit',
-                              child: Text('Edit'),
-                            ),
-                            const PopupMenuItem(
-                              value: 'assign',
-                              child: Text('Assign user…'),
-                            ),
-                            const PopupMenuItem(
-                              value: 'delete',
-                              child: Text('Delete'),
-                            ),
-                          ],
-                        ),
+                          } else if (v == 'assign') {
+                            _openAssign(shift: s);
+                          } else if (v == 'delete') {
+                            _confirmDelete(s);
+                          }
+                        },
+                        itemBuilder: (ctx) => [
+                          const PopupMenuItem(
+                            value: 'edit',
+                            child: Text('Edit'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'assign',
+                            child: Text('Assign…'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'delete',
+                            child: Text('Delete'),
+                          ),
+                        ],
                       ),
                     );
                   },
@@ -342,8 +405,14 @@ class _ShiftsAdminPageState extends ConsumerState<ShiftsAdminPage>
             ),
           ),
           _TeamShiftRosterTab(
-            textPrimary: textPrimary,
             textSecondary: textSecondary,
+            onPersonTap: (row) => _openAssign(
+              shift: row.shift,
+              preset: row.user,
+            ),
+          ),
+              ],
+            ),
           ),
         ],
       ),
@@ -353,12 +422,12 @@ class _ShiftsAdminPageState extends ConsumerState<ShiftsAdminPage>
 
 class _TeamShiftRosterTab extends ConsumerWidget {
   const _TeamShiftRosterTab({
-    required this.textPrimary,
     required this.textSecondary,
+    required this.onPersonTap,
   });
 
-  final Color textPrimary;
   final Color textSecondary;
+  final void Function(UserShiftTiming row) onPersonTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -405,45 +474,21 @@ class _TeamShiftRosterTab extends ConsumerWidget {
               }
               final row = cached[i - 1];
               final u = row.user;
-              return ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                tileColor: Theme.of(
+              return OpsListCard(
+                title: u.name,
+                subtitle: row.timingLine,
+                leading: OpsListCard.iconChip(
                   context,
-                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                  icon: Icons.person_outline,
                 ),
-                title: Text(
-                  u.name,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: textPrimary,
-                  ),
-                ),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    row.timingLine,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: textSecondary,
-                      height: 1.3,
-                    ),
-                  ),
-                ),
+                onTap: () => onPersonTap(row),
                 trailing: u.isActive == false
-                    ? Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: Text(
-                          'Inactive',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: textSecondary,
-                            fontWeight: FontWeight.w600,
-                          ),
+                    ? Text(
+                        'Inactive',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: textSecondary,
+                          fontWeight: FontWeight.w600,
                         ),
                       )
                     : null,

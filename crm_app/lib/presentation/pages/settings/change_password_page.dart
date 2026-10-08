@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/ops/ops.dart';
 
 /// `POST /api/auth/change-password` — Postman: Change password.
 class ChangePasswordPage extends ConsumerStatefulWidget {
@@ -81,55 +81,38 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
 
   @override
   Widget build(BuildContext context) {
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
-
-    return Scaffold(
-      backgroundColor: AppThemeColors.backgroundColor(context),
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        'Change password',
-        actions: [
-          if (_saving)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.only(right: 16),
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            )
-          else
-            TextButton(
-              onPressed: _submit,
-              child: const Text('Save'),
-            ),
-        ],
-      ),
-      body: ListView(
-        padding: AppThemeColors.pagePaddingAll,
-        children: [
-          Text(
-            'Enter your current password and choose a new one.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: textSecondary,
-                  height: 1.35,
-                ),
+    return OpsFormScaffold(
+      atmosphere: ModuleKind.settings,
+      title: 'Change password',
+      submitLabel: 'Save password',
+      submitLoading: _saving,
+      onSubmit: _submit,
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          shrinkWrap: OpsFormSheetScope.isSheet(context),
+          primary: OpsFormSheetScope.isSheet(context) ? false : null,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.pagePadding,
+            AppSpacing.md,
+            AppSpacing.pagePadding,
+            AppSpacing.xxl,
           ),
-          const SizedBox(height: AppSpacing.md),
-          Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OpsFormSection(
               children: [
                 TextFormField(
+                  scrollPadding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                  ),
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   controller: _current,
                   obscureText: _obscureCurrent,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
                     labelText: 'Current password',
-                    border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
                       icon: Icon(
                         _obscureCurrent
@@ -147,14 +130,19 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
                     return null;
                   },
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: AppSpacing.formFieldGap),
                 TextFormField(
+                  scrollPadding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                  ),
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   controller: _new,
                   obscureText: _obscureNew,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
                     labelText: 'New password',
-                    border: const OutlineInputBorder(),
+                    helperText: 'At least 6 characters',
                     suffixIcon: IconButton(
                       icon: Icon(
                         _obscureNew
@@ -167,15 +155,19 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
                   ),
                   validator: _validateNew,
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: AppSpacing.formFieldGap),
                 TextFormField(
+                  scrollPadding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
+                  ),
+                  onTapOutside: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
                   controller: _confirm,
                   obscureText: _obscureConfirm,
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _submit(),
                   decoration: InputDecoration(
                     labelText: 'Confirm new password',
-                    border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
                       icon: Icon(
                         _obscureConfirm
@@ -198,8 +190,8 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
                 ),
               ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

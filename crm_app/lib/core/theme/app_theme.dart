@@ -1,13 +1,92 @@
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
+import 'app_page_transitions.dart';
 import 'design_tokens.dart';
 
+/// SF Pro proxies. On iPhone these resolve to the system Cupertino faces.
+const cupertinoTextFamily = 'CupertinoSystemText';
+const cupertinoDisplayFamily = 'CupertinoSystemDisplay';
+
+bool get _appleSystemFont =>
+    defaultTargetPlatform == TargetPlatform.iOS ||
+    defaultTargetPlatform == TargetPlatform.macOS;
+
+/// Cupertino face on iPhone. Elsewhere, Inter, which has real weight files
+/// so bold text is not a smeared fake-bold.
+TextStyle uiTextStyle({
+  double? fontSize,
+  FontWeight? fontWeight,
+  Color? color,
+  double? height,
+  double? letterSpacing,
+}) {
+  final weight = fontWeight ?? FontWeight.w400;
+  if (_appleSystemFont) {
+    return TextStyle(
+      fontFamily: (fontSize ?? 17) >= 20
+          ? cupertinoDisplayFamily
+          : cupertinoTextFamily,
+      fontSize: fontSize,
+      fontWeight: weight,
+      color: color,
+      height: height,
+      letterSpacing: letterSpacing,
+      decoration: TextDecoration.none,
+    );
+  }
+  return GoogleFonts.inter(
+    fontSize: fontSize,
+    fontWeight: weight,
+    color: color,
+    height: height,
+    letterSpacing: letterSpacing,
+    decoration: TextDecoration.none,
+  );
+}
+
+TextTheme _cupertinoTextTheme(TextTheme base, {required Color color}) {
+  if (!_appleSystemFont) {
+    return GoogleFonts.interTextTheme(base).apply(
+      bodyColor: color,
+      displayColor: color,
+    );
+  }
+  TextStyle face(TextStyle? style) {
+    final resolved = style ?? const TextStyle();
+    final size = resolved.fontSize ?? 14;
+    return resolved.copyWith(
+      fontFamily: size >= 20 ? cupertinoDisplayFamily : cupertinoTextFamily,
+      color: color,
+      decoration: TextDecoration.none,
+    );
+  }
+
+  return TextTheme(
+    displayLarge: face(base.displayLarge),
+    displayMedium: face(base.displayMedium),
+    displaySmall: face(base.displaySmall),
+    headlineLarge: face(base.headlineLarge),
+    headlineMedium: face(base.headlineMedium),
+    headlineSmall: face(base.headlineSmall),
+    titleLarge: face(base.titleLarge),
+    titleMedium: face(base.titleMedium),
+    titleSmall: face(base.titleSmall),
+    bodyLarge: face(base.bodyLarge),
+    bodyMedium: face(base.bodyMedium),
+    bodySmall: face(base.bodySmall),
+    labelLarge: face(base.labelLarge),
+    labelMedium: face(base.labelMedium),
+    labelSmall: face(base.labelSmall),
+  );
+}
+
 /// Material 3 / Material You — [ColorScheme.fromSeed], Android 12+ dynamic color,
-/// Google Sans typography, tonal surfaces, [NavigationBar] & [FilledButton] defaults.
+/// iPhone Cupertino type, tonal surfaces, [NavigationBar] & [FilledButton] defaults.
 class AppTheme {
   AppTheme._();
 
@@ -21,29 +100,61 @@ class AppTheme {
     bool amoledBlack = false,
   }) => _theme(_colorScheme(accent, Brightness.dark), amoledBlack: amoledBlack);
 
-  /// Full Material 3 tonal roles from [accent] only.
-  ///
-  /// We intentionally **do not** blend Android 12+ wallpaper colors into
-  /// this scheme: mixing wallpaper [ColorScheme] with a user-chosen accent
-  /// left **secondary**, **tertiary**, and **Container** roles tied to the
-  /// wallpaper while **primary** followed the accent — inconsistent across
-  /// the app. [DynamicColorBuilder] is still used so we can opt into
-  /// wallpaper neutrals later if needed.
+  /// Brand ColorScheme: user accent as primary; mint secondary; periwinkle tertiary.
+  /// Dark scaffold uses charcoal ops surfaces (not pure Material seed greys).
   static ColorScheme _colorScheme(Color accent, Brightness brightness) {
     final seed = ColorScheme.fromSeed(
       seedColor: accent,
       brightness: brightness,
       dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-    );
+    ).harmonized();
 
-    return seed
-        .copyWith(primary: accent, onPrimary: AppColors.onAccent(accent))
-        .harmonized();
+    if (brightness == Brightness.dark) {
+      return seed.copyWith(
+        primary: accent,
+        onPrimary: AppColors.onAccent(accent),
+        secondary: AppColors.mintDeep,
+        onSecondary: AppColors.onAccent(AppColors.mintDeep),
+        tertiary: AppColors.periwinkleDeep,
+        onTertiary: AppColors.onAccent(AppColors.periwinkleDeep),
+        surface: AppColors.matteDark,
+        onSurface: AppColors.darkTextPrimary,
+        onSurfaceVariant: AppColors.darkTextSecondary,
+        surfaceContainerLowest: AppColors.pitchBlack,
+        surfaceContainerLow: AppColors.darkSurface,
+        surfaceContainer: AppColors.darkCard,
+        surfaceContainerHigh: AppColors.darkSurfaceHigh,
+        surfaceContainerHighest: AppColors.darkSurfaceHigh,
+        outline: AppColors.darkBorder,
+        outlineVariant: AppColors.darkBorder,
+      );
+    }
+
+    return seed.copyWith(
+      primary: accent,
+      onPrimary: AppColors.onAccent(accent),
+      secondary: AppColors.mintDeep,
+      onSecondary: AppColors.onAccent(AppColors.mintDeep),
+      tertiary: AppColors.periwinkleDeep,
+      onTertiary: AppColors.onAccent(AppColors.periwinkleDeep),
+      surface: AppColors.matteLight,
+      onSurface: AppColors.textPrimary,
+      onSurfaceVariant: AppColors.textSecondary,
+      surfaceContainerLowest: AppColors.matteLight,
+      surfaceContainerLow: const Color(0xFFEFE6D8),
+      surfaceContainer: AppColors.card,
+      surfaceContainerHigh: const Color(0xFFFFFBF5),
+      surfaceContainerHighest: const Color(0xFFFFFBF5),
+      outline: AppColors.border,
+      outlineVariant: AppColors.divider,
+    );
   }
 
   static ThemeData _theme(ColorScheme cs, {bool amoledBlack = false}) {
     final isDark = cs.brightness == Brightness.dark;
-    final scaffoldBg = (isDark && amoledBlack) ? Colors.black : cs.surface;
+    final scaffoldBg = isDark
+        ? (amoledBlack ? Colors.black : AppColors.matteDark)
+        : AppColors.matteLight;
 
     final base = ThemeData(
       useMaterial3: true,
@@ -53,29 +164,24 @@ class AppTheme {
       splashColor: cs.primary.withValues(alpha: isDark ? 0.12 : 0.08),
       highlightColor: cs.primary.withValues(alpha: isDark ? 0.06 : 0.04),
       visualDensity: VisualDensity.standard,
-      pageTransitionsTheme: const PageTransitionsTheme(
-        builders: {
-          TargetPlatform.android: ZoomPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
-        },
-      ),
+      pageTransitionsTheme: AppPageTransitions.theme,
     );
 
-    final textTheme = GoogleFonts.googleSansTextTheme(
+    final textTheme = _cupertinoTextTheme(
       base.textTheme,
-    ).apply(bodyColor: cs.onSurface, displayColor: cs.onSurface);
-
-    final primaryText = GoogleFonts.googleSansTextTheme(
+      color: cs.onSurface,
+    );
+    final primaryText = _cupertinoTextTheme(
       base.primaryTextTheme,
-    ).apply(bodyColor: cs.onPrimary, displayColor: cs.onPrimary);
+      color: cs.onPrimary,
+    );
 
-    TextStyle gSans({
+    TextStyle cupertino({
       double? fontSize,
       FontWeight? fontWeight,
       Color? color,
       double? height,
-    }) => GoogleFonts.googleSans(
+    }) => uiTextStyle(
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,
@@ -92,9 +198,9 @@ class AppTheme {
         backgroundColor: scaffoldBg,
         foregroundColor: cs.onSurface,
         surfaceTintColor: amoledBlack ? Colors.transparent : cs.surfaceTint,
-        titleTextStyle: gSans(
+        titleTextStyle: cupertino(
           fontSize: AppTypography.screenTitleSize,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
           color: cs.onSurface,
         ),
         iconTheme: IconThemeData(color: cs.onSurface),
@@ -129,7 +235,7 @@ class AppTheme {
           );
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          final style = gSans(fontSize: 12, fontWeight: FontWeight.w500);
+          final style = cupertino(fontSize: 12, fontWeight: FontWeight.w500);
           if (states.contains(WidgetState.selected)) {
             return style.copyWith(
               color: cs.primary,
@@ -149,8 +255,8 @@ class AppTheme {
         ),
         type: BottomNavigationBarType.fixed,
         elevation: 0,
-        selectedLabelStyle: gSans(fontSize: 12, fontWeight: FontWeight.w600),
-        unselectedLabelStyle: gSans(
+        selectedLabelStyle: cupertino(fontSize: 12, fontWeight: FontWeight.w600),
+        unselectedLabelStyle: cupertino(
           fontSize: 12,
           fontWeight: FontWeight.w500,
           color: cs.onSurface.withValues(alpha: isDark ? 0.78 : 0.62),
@@ -175,9 +281,9 @@ class AppTheme {
             vertical: AppSpacing.sm,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.md),
+            borderRadius: BorderRadius.circular(18),
           ),
-          textStyle: gSans(
+          textStyle: cupertino(
             fontWeight: FontWeight.w600,
             fontSize: AppTypography.buttonSize,
           ),
@@ -192,9 +298,9 @@ class AppTheme {
             vertical: AppSpacing.sm,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.md),
+            borderRadius: BorderRadius.circular(18),
           ),
-          textStyle: gSans(
+          textStyle: cupertino(
             fontWeight: FontWeight.w600,
             fontSize: AppTypography.buttonSize,
           ),
@@ -208,10 +314,10 @@ class AppTheme {
             vertical: AppSpacing.sm,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.md),
+            borderRadius: BorderRadius.circular(18),
           ),
           side: BorderSide(color: cs.outline),
-          textStyle: gSans(
+          textStyle: cupertino(
             fontWeight: FontWeight.w600,
             fontSize: AppTypography.buttonSize,
           ),
@@ -224,7 +330,7 @@ class AppTheme {
             horizontal: AppSpacing.md,
             vertical: AppSpacing.sm,
           ),
-          textStyle: gSans(
+          textStyle: cupertino(
             fontWeight: FontWeight.w600,
             fontSize: AppTypography.buttonSize,
           ),
@@ -232,42 +338,48 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: cs.surfaceContainerHighest,
+        fillColor: isDark
+            ? Colors.white.withValues(alpha: 0.18)
+            : Colors.white.withValues(alpha: 0.8),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,
           vertical: AppSpacing.md,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: BorderSide(color: cs.outline.withValues(alpha: 0.5)),
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: BorderSide(color: cs.outline.withValues(alpha: 0.45)),
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : AppColors.textPrimary.withValues(alpha: 0.08),
+          ),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          borderSide: BorderSide(color: cs.primary, width: 2),
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide(color: cs.primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide(color: cs.error),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide(color: cs.error, width: 2),
         ),
-        labelStyle: gSans(
+        labelStyle: cupertino(
           fontSize: AppTypography.bodySmallSize,
           fontWeight: FontWeight.w500,
           color: cs.onSurfaceVariant,
         ),
-        hintStyle: gSans(
+        hintStyle: cupertino(
           fontSize: AppTypography.inputSize,
           fontWeight: FontWeight.w400,
-          color: cs.onSurfaceVariant.withValues(alpha: 0.72),
+          color: cs.onSurfaceVariant,
         ),
-        floatingLabelStyle: gSans(
+        floatingLabelStyle: cupertino(
           fontSize: AppTypography.bodySmallSize,
           fontWeight: FontWeight.w500,
           color: cs.primary,
@@ -280,12 +392,12 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.xl),
         ),
-        titleTextStyle: gSans(
+        titleTextStyle: cupertino(
           fontSize: 20,
           fontWeight: FontWeight.w600,
           color: cs.onSurface,
         ),
-        contentTextStyle: gSans(
+        contentTextStyle: cupertino(
           fontSize: 14,
           fontWeight: FontWeight.w400,
           color: cs.onSurfaceVariant,
@@ -297,7 +409,7 @@ class AppTheme {
         surfaceTintColor: cs.surfaceTint,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadius.xl),
+            top: Radius.circular(AppRadius.xxl),
           ),
         ),
         dragHandleColor: cs.onSurfaceVariant.withValues(alpha: 0.35),
@@ -306,13 +418,13 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: cs.inverseSurface,
-        contentTextStyle: gSans(
+        contentTextStyle: cupertino(
           fontSize: 14,
           fontWeight: FontWeight.w500,
           color: cs.onInverseSurface,
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
       ),
       switchTheme: SwitchThemeData(
@@ -342,40 +454,38 @@ class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: cs.surfaceContainerHigh,
         deleteIconColor: cs.onSurfaceVariant,
-        labelStyle: gSans(
+        labelStyle: cupertino(
           fontSize: 13,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w600,
           color: cs.onSurface,
         ),
-        secondaryLabelStyle: gSans(
+        secondaryLabelStyle: cupertino(
           fontSize: 12,
           fontWeight: FontWeight.w500,
           color: cs.onSurfaceVariant,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.55)),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.4)),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: cs.primary,
         foregroundColor: cs.onPrimary,
-        elevation: 2,
-        highlightElevation: 4,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-        ),
+        elevation: 4,
+        highlightElevation: 6,
+        shape: const CircleBorder(),
       ),
       listTileTheme: ListTileThemeData(
         iconColor: cs.primary,
         textColor: cs.onSurface,
-        titleTextStyle: gSans(
+        titleTextStyle: cupertino(
           fontSize: 16,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w600,
           color: cs.onSurface,
         ),
-        subtitleTextStyle: gSans(
+        subtitleTextStyle: cupertino(
           fontSize: 14,
           fontWeight: FontWeight.w400,
           color: cs.onSurfaceVariant,
@@ -395,11 +505,11 @@ class AppTheme {
           ),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderRadius: BorderRadius.circular(18),
             ),
           ),
           textStyle: WidgetStatePropertyAll(
-            gSans(fontWeight: FontWeight.w600, fontSize: 13),
+            cupertino(fontWeight: FontWeight.w600, fontSize: 13),
           ),
         ),
       ),

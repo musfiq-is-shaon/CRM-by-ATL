@@ -2,24 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../core/theme/theme_extensions.dart';
 
-/// Preset swatches — refined, not oversaturated.
-const List<Color> kPresetPalette = [
-  Color(0xFF2563EB),
-  Color(0xFF34A37C),
-  Color(0xFF7C6CF0),
-  Color(0xFFD9A23A),
-  Color(0xFFE85D5D),
-  Color(0xFF2EB8D4),
-  Color(0xFF5B8AEE),
-  Color(0xFF9B8AF5),
-  Color(0xFF4ADE80),
-  Color(0xFFF472B6),
-  Color(0xFF94A3B8),
-  Color(0xFF1E293B),
-];
+/// Curated brand presets (coral / mint / periwinkle / amber + close variants).
+const List<Color> kPresetPalette = AppColors.accentPresets;
 
 /// Shows a full-featured color picker sheet. Returns the selected color or null if dismissed.
 Future<Color?> showPremiumColorPicker(

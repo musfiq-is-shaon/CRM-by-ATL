@@ -4,8 +4,11 @@ class AppConstants {
   /// Bangladesh Taka (BDT) symbol for amounts shown in the UI.
   static const String currencySymbol = '৳';
 
+  /// Shown on Settings and Help. Keep these in sync.
+  static const String appVersion = '1.2.3';
+
   // API Base URL - Update this to your production URL
-  static const String baseUrl = 'https://crm.apptriangle.com';
+  static const String baseUrl = 'https://crms.apptriangle.com';
 
   // API Endpoints
   static const String authLogin = '/api/auth/login';
@@ -91,6 +94,31 @@ class AppConstants {
   static String leavesById(String leaveId) => '/api/leaves/$leaveId';
   static String leavesApprove(String leaveId) => '/api/leaves/$leaveId/approve';
   static String leavesReject(String leaveId) => '/api/leaves/$leaveId/reject';
+
+  /// Document approvals (quotes are RFQs).
+  static const String rfqs = '/api/rfqs';
+  static String rfqById(String id) => '/api/rfqs/$id';
+  static String rfqApprove(String id) => '/api/rfqs/$id/approve';
+  static String rfqReject(String id) => '/api/rfqs/$id/reject';
+
+  static const String accountInvoices = '/api/account-invoices';
+  static String accountInvoiceById(String id) => '/api/account-invoices/$id';
+  static String accountInvoiceApprove(String id) =>
+      '/api/account-invoices/$id/approve';
+  static String accountInvoiceReject(String id) =>
+      '/api/account-invoices/$id/reject';
+
+  static const String accountBills = '/api/account-bills';
+  static String accountBillById(String id) => '/api/account-bills/$id';
+  static String accountBillApprove(String id) => '/api/account-bills/$id/approve';
+  static String accountBillReject(String id) => '/api/account-bills/$id/reject';
+
+  static const String purchaseOrders = '/api/purchase-orders';
+  static String purchaseOrderById(String id) => '/api/purchase-orders/$id';
+  static String purchaseOrderApprove(String id) =>
+      '/api/purchase-orders/$id/approve';
+  static String purchaseOrderReject(String id) =>
+      '/api/purchase-orders/$id/reject';
 
   // Lunch module (`pageKey: lunch`)
   static const String lunchSettings = '/api/lunch/settings';

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/theme/app_theme_colors.dart';
+import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/shift_model.dart';
 import '../../providers/shift_provider.dart';
+import '../../widgets/ops/ops.dart';
 
-/// Create or edit a shift (admin). Matches Postman body: name, startTime, endTime, weekendDays, gracePeriod, employeeIds.
+/// Create or edit a shift (admin).
 class ShiftFormPage extends ConsumerStatefulWidget {
   const ShiftFormPage({super.key, this.existing});
 
@@ -97,131 +97,121 @@ class _ShiftFormPageState extends ConsumerState<ShiftFormPage> {
     }
   }
 
+  TimeOfDay _initialTime(String raw) {
+    final parts = raw.split(':');
+    if (parts.length >= 2) {
+      final hour = int.tryParse(parts[0]);
+      final minute = int.tryParse(parts[1]);
+      if (hour != null && minute != null) {
+        return TimeOfDay(
+          hour: hour.clamp(0, 23),
+          minute: minute.clamp(0, 59),
+        );
+      }
+    }
+    return const TimeOfDay(hour: 9, minute: 0);
+  }
+
+  String _hhmm(TimeOfDay time) {
+    final hour = time.hour.toString().padLeft(2, '0');
+    final minute = time.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+
+  Future<void> _pickTime(TextEditingController controller) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _initialTime(controller.text),
+      builder: (context, child) {
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+    );
+    if (picked == null) return;
+    setState(() => controller.text = _hhmm(picked));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
     final isEdit = widget.existing != null && widget.existing!.id.isNotEmpty;
 
-    return Scaffold(
-      backgroundColor: AppThemeColors.backgroundColor(context),
-      appBar: AppThemeColors.appBarTitle(
-        context,
-        isEdit ? 'Edit shift' : 'New shift',
-        actions: [
-          if (_saving)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.only(right: 16),
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            )
-          else
-            TextButton(
-              onPressed: _save,
-              child: const Text('Save'),
-            ),
-        ],
-      ),
+    return OpsFormScaffold(
+      atmosphere: ModuleKind.shifts,
+      title: isEdit ? 'Edit Shift' : 'New Shift',
+      subtitle: 'Schedule template',
+      submitLabel: 'Save',
+      submitLoading: _saving,
+      onSubmit: _save,
       body: ListView(
-        padding: AppThemeColors.pagePaddingAll,
+        shrinkWrap: OpsFormSheetScope.isSheet(context),
+        primary: OpsFormSheetScope.isSheet(context) ? false : null,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pagePadding,
+          AppSpacing.md,
+          AppSpacing.pagePadding,
+          AppSpacing.xxl,
+        ),
         children: [
-          TextField(
-            controller: _name,
-            decoration: const InputDecoration(
-              labelText: 'Shift name',
-              border: OutlineInputBorder(),
-            ),
-            textCapitalization: TextCapitalization.words,
-          ),
-          const SizedBox(height: 16),
-          Row(
+          OpsComposer(
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _start,
-                  decoration: const InputDecoration(
-                    labelText: 'Start (HH:mm)',
-                    border: OutlineInputBorder(),
-                    hintText: '09:00',
-                  ),
-                  keyboardType: TextInputType.datetime,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9:]')),
-                  ],
-                ),
+              OpsComposerTitle(
+                controller: _name,
+                hint: 'Shift name',
+                textCapitalization: TextCapitalization.words,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: _end,
-                  decoration: const InputDecoration(
-                    labelText: 'End (HH:mm)',
-                    border: OutlineInputBorder(),
-                    hintText: '18:00',
+              OpsCapsuleWrap(
+                children: [
+                  OpsCapsule(
+                    icon: Icons.schedule_rounded,
+                    label: 'Start',
+                    value: _start.text.isEmpty ? 'Choose' : _start.text,
+                    filled: _start.text.isNotEmpty,
+                    onTap: () => _pickTime(_start),
                   ),
-                  keyboardType: TextInputType.datetime,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9:]')),
-                  ],
-                ),
+                  OpsCapsule(
+                    icon: Icons.schedule_outlined,
+                    label: 'End',
+                    value: _end.text.isEmpty ? 'Choose' : _end.text,
+                    filled: _end.text.isNotEmpty,
+                    onTap: () => _pickTime(_end),
+                  ),
+                  OpsInlineCapsule(
+                    icon: Icons.timer_outlined,
+                    label: 'Grace',
+                    controller: _grace,
+                    hint: 'min',
+                    keyboardType: TextInputType.number,
+                  ),
+                  for (var i = 0; i < 7; i++)
+                    OpsCapsule(
+                      icon: Icons.weekend_outlined,
+                      label: _dayLabels[i],
+                      value: _weekendDays.contains(i) ? 'Weekend' : 'Work',
+                      filled: _weekendDays.contains(i),
+                      onTap: () {
+                        setState(() {
+                          if (_weekendDays.contains(i)) {
+                            _weekendDays.remove(i);
+                          } else {
+                            _weekendDays.add(i);
+                          }
+                        });
+                      },
+                    ),
+                ],
               ),
+              if (isEdit) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Employee IDs are updated when you assign people from the shift list.',
+                  style: AppTypography.caption(context),
+                ),
+              ],
             ],
           ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _grace,
-            decoration: const InputDecoration(
-              labelText: 'Grace period (minutes)',
-              border: OutlineInputBorder(),
-            ),
-            keyboardType: TextInputType.number,
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Weekend days (0=Mon … 6=Sun)',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: textPrimary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'These days are treated as weekend for this shift.',
-            style: TextStyle(fontSize: 13, color: textSecondary),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: List.generate(7, (i) {
-              final on = _weekendDays.contains(i);
-              return FilterChip(
-                label: Text(_dayLabels[i]),
-                selected: on,
-                onSelected: (v) {
-                  setState(() {
-                    if (v) {
-                      _weekendDays.add(i);
-                    } else {
-                      _weekendDays.remove(i);
-                    }
-                  });
-                },
-              );
-            }),
-          ),
-          if (isEdit) ...[
-            const SizedBox(height: 24),
-            Text(
-              'Employee IDs on this shift are updated when you assign people from the shift list (Assign) or here after backend sync.',
-              style: TextStyle(fontSize: 12, color: textSecondary),
-            ),
-          ],
         ],
       ),
     );
