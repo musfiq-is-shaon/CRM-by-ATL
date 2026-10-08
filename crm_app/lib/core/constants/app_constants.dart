@@ -8,7 +8,7 @@ class AppConstants {
   static const String appVersion = '1.2.3';
 
   // API Base URL - Update this to your production URL
-  static const String baseUrl = 'https://crms.apptriangle.com';
+  static const String baseUrl = 'https://crm.apptriangle.com';
 
   // API Endpoints
   static const String authLogin = '/api/auth/login';

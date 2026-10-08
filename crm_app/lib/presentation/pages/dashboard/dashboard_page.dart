@@ -615,7 +615,7 @@ class _DashboardQuickActions extends StatelessWidget {
         ),
       if (canConveyance)
         _QuickActionData(
-          label: 'Conveyance',
+          label: 'Add conveyance',
           icon: Icons.receipt_long_outlined,
           onTap: () => showOpsFormSheet(
             context: context,
