@@ -48,7 +48,8 @@ class AttendanceRepository {
     if (hasRange) {
       qp['dateFrom'] = df;
       qp['dateTo'] = dt;
-    } else {
+    }
+    if (!hasRange || period.trim().isNotEmpty) {
       qp['period'] = _normalizeAttendancePeriod(period);
     }
     final response = await _apiClient.get(
@@ -150,14 +151,30 @@ List<Map<String, dynamic>> _recordsListFromResponse(dynamic body) {
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
   }
-  if (body is Map) {
-    final m = Map<String, dynamic>.from(body);
-    final list = m['data'] ?? m['records'] ?? m['results'] ?? m['items'];
-    if (list is List) {
-      return list
+  if (body is! Map) return [];
+  final m = Map<String, dynamic>.from(body);
+  for (final key in const [
+    'records',
+    'attendances',
+    'attendance',
+    'days',
+    'rows',
+    'items',
+    'results',
+    'list',
+    'data',
+  ]) {
+    if (!m.containsKey(key)) continue;
+    final value = m[key];
+    if (value is List) {
+      return value
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
+    }
+    if (value is Map) {
+      final nested = _recordsListFromResponse(value);
+      if (nested.isNotEmpty) return nested;
     }
   }
   return [];

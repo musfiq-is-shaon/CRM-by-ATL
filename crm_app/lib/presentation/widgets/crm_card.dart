@@ -20,6 +20,9 @@ class CRMCard extends StatelessWidget {
   /// Soft module tint. Off for form groups.
   final bool moduleChrome;
 
+  /// When set, card ink follows this mode instead of the animating theme.
+  final bool? darkOverride;
+
   const CRMCard({
     super.key,
     required this.child,
@@ -31,11 +34,16 @@ class CRMCard extends StatelessWidget {
     this.hasShadow = true,
     this.filled = false,
     this.moduleChrome = true,
+    this.darkOverride,
   });
 
   @override
   Widget build(BuildContext context) {
-    final dark = context.isDark;
+    final kind = ModuleScope.of(context);
+    final dark = darkOverride ??
+        (kind == ModuleKind.attendance
+            ? context.themeDark
+            : context.isDark);
     final cardColor = backgroundColor ??
         (dark
             ? const Color(0xE6101010)
@@ -44,7 +52,6 @@ class CRMCard extends StatelessWidget {
         ? Colors.white.withValues(alpha: 0.14)
         : Colors.white.withValues(alpha: 0.55);
     final accent = context.colors.primary;
-    final kind = ModuleScope.of(context);
     final radius = BorderRadius.circular(
       moduleChrome ? 26 : borderRadius,
     );
@@ -220,7 +227,7 @@ abstract final class AttendanceCardTone {
       dark ? const Color(0xFF86EFAC) : const Color(0xFF15803D);
 
   static Color lateTone(bool dark) =>
-      dark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C);
+      dark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
 
   static Color absent(bool dark) =>
       dark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C);

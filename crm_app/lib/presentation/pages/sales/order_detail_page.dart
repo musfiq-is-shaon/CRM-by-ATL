@@ -375,7 +375,7 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
         try {
           final bytes = base64Decode(target.substring(comma + 1));
           if (!mounted) return;
-          await showDialog<void>(
+          await showBlurDialog<void>(
             context: context,
             builder: (ctx) => Dialog(
               child: InteractiveViewer(
@@ -528,7 +528,7 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
   Future<void> _pickNextActionDue() async {
     final now = DateTime.now();
     final initial = _nextActionDate ?? now;
-    final picked = await showDatePicker(
+    final picked = await showBlurDatePicker(
       context: context,
       initialDate: initial,
       firstDate: DateTime(now.year - 2),

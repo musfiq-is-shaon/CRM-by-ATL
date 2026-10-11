@@ -6,7 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import '../../../../core/services/app_haptics.dart';
 import '../../../../core/theme/app_theme_colors.dart';
 import '../../../../core/theme/design_tokens.dart';
-import '../../../../core/theme/module_atmosphere.dart';
+import '../../../../core/theme/theme_extensions.dart';
 import '../../../widgets/crm_card.dart';
 import '../../../widgets/status_badge.dart';
 import '../../../widgets/loading_widget.dart';
@@ -21,6 +21,18 @@ import '../../../../../data/models/attendance_model.dart';
 import '../../../providers/attendance_reconciliation_provider.dart';
 import 'live_location_osm_map_page.dart';
 import '../../../../core/theme/app_page_transitions.dart';
+import '../../../widgets/ops/ops.dart';
+
+Color _attendanceTitle(bool dark) => dark
+    ? DashboardCardTone.title(true)
+    : const Color(0xFF141218);
+
+Color _attendanceSubtitle(bool dark) => dark
+    ? DashboardCardTone.subtitle(true)
+    : const Color(0xFF3A3642);
+
+Color _attendanceWell(bool dark) =>
+    dark ? DashboardCardTone.iconWell(true) : const Color(0xFFE6E2EC);
 
 String _formatWorkingHours(double hours) {
   final totalMin = (hours * 60).round();
@@ -327,8 +339,8 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
         child: Container(
           padding: const EdgeInsets.fromLTRB(8, 2, 2, 2),
           decoration: BoxDecoration(
-            color: DashboardCardTone.iconWell(
-              Theme.of(context).brightness == Brightness.dark,
+            color: _attendanceWell(
+              context.themeDark,
             ),
             borderRadius: BorderRadius.circular(16),
           ),
@@ -439,11 +451,11 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
     String label,
     DateTime? time,
   ) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dark = context.themeDark;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: DashboardCardTone.iconWell(dark),
+        color: _attendanceWell(dark),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -455,7 +467,7 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
               fontSize: 10,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.6,
-              color: DashboardCardTone.subtitle(dark),
+              color: textSecondary,
             ),
           ),
           const SizedBox(height: 3),
@@ -466,9 +478,7 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
               fontWeight: FontWeight.w600,
               letterSpacing: -0.3,
               height: 1.1,
-              color: time != null
-                  ? DashboardCardTone.title(dark)
-                  : DashboardCardTone.subtitle(dark).withValues(alpha: 0.55),
+              color: time != null ? textPrimary : textSecondary,
             ),
           ),
         ],
@@ -477,7 +487,7 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
   }
 
   Color _statusColor(BuildContext context, TodayAttendance? todayAttendance) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dark = context.themeDark;
     if (todayAttendance == null) {
       return StatusInk.foreground(dark, StatusTone.muted);
     }
@@ -527,9 +537,9 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
     );
     final onLeaveWithoutCheckIn =
         approvedLeaveToday != null && todayAttendance?.checkInTime == null;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final textPrimary = DashboardCardTone.title(dark);
-    final textSecondary = DashboardCardTone.subtitle(dark);
+    final dark = context.themeDark;
+    final textPrimary = _attendanceTitle(dark);
+    final textSecondary = _attendanceSubtitle(dark);
     final borderColor = ModuleCardFace.edge(ModuleKind.dashboard, dark);
     final cs = Theme.of(context).colorScheme;
     final statusColor = onLeaveWithoutCheckIn
@@ -558,6 +568,7 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
     }
 
     return CRMCard(
+      darkOverride: dark,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -638,7 +649,7 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
                 Builder(
                   builder: (context) {
                     final dark =
-                        Theme.of(context).brightness == Brightness.dark;
+                        context.themeDark;
                     final w = StatusInk.foreground(dark, StatusTone.bad);
                     return Container(
                       padding: const EdgeInsets.symmetric(
@@ -720,14 +731,14 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
               todayAttendance.safeStatus == 'no_shift') ...[
             Builder(
               builder: (context) {
-                final dark = Theme.of(context).brightness == Brightness.dark;
+                final dark = context.themeDark;
                 final warn = StatusInk.foreground(dark, StatusTone.warn);
                 return Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   margin: const EdgeInsets.only(bottom: 6),
                   decoration: BoxDecoration(
-                    color: DashboardCardTone.iconWell(dark),
+                    color: _attendanceWell(dark),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: warn.withValues(alpha: 0.45)),
                   ),
@@ -788,13 +799,13 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(
                 color: StatusInk.background(
-                  Theme.of(context).brightness == Brightness.dark,
+                  context.themeDark,
                   StatusTone.good,
                 ),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: StatusInk.foreground(
-                    Theme.of(context).brightness == Brightness.dark,
+                    context.themeDark,
                     StatusTone.good,
                   ).withValues(alpha: 0.45),
                 ),
@@ -805,7 +816,7 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
                   Icon(
                     Icons.event_available_outlined,
                     color: StatusInk.foreground(
-                      Theme.of(context).brightness == Brightness.dark,
+                      context.themeDark,
                       StatusTone.good,
                     ),
                     size: 20,
@@ -995,7 +1006,7 @@ class _TodayAttendanceCardWidgetState extends ConsumerState<TodayAttendanceCardW
         : 'Your check-in counts as late. Submit a short reason below for late reconciliation — your manager will review it.';
 
     var submitting = false;
-    await showDialog<void>(
+    await showBlurDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (dialogCtx) {
@@ -1261,8 +1272,9 @@ class _HoldToAttendanceActionState extends State<HoldToAttendanceAction>
 
   @override
   Widget build(BuildContext context) {
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
+    final dark = context.themeDark;
+    final textPrimary = _attendanceTitle(dark);
+    final textSecondary = _attendanceSubtitle(dark);
     final disabled = !widget.enabled || _busy;
     final accent = widget.accentColor;
 

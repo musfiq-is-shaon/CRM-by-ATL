@@ -597,8 +597,9 @@ class _LunchPollVotesSheetState
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
 
+    const plain = TextDecoration.none;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 12, 16),
+      padding: const EdgeInsets.fromLTRB(4, 8, 12, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -606,7 +607,7 @@ class _LunchPollVotesSheetState
           Row(
             children: [
               IconButton(
-                icon: const Icon(Icons.close_rounded),
+                icon: Icon(Icons.close_rounded, color: textPrimary),
                 tooltip: 'Close',
                 onPressed: () => Navigator.pop(context),
               ),
@@ -618,9 +619,12 @@ class _LunchPollVotesSheetState
                       'All votes — ${poll.title}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
+                        color: textPrimary,
+                        decoration: plain,
+                      ),
                     ),
                     Text(
                       _refreshing
@@ -630,6 +634,7 @@ class _LunchPollVotesSheetState
                               : 'Latest votes loaded',
                       style: TextStyle(
                         fontSize: 11,
+                        decoration: plain,
                         color: _refreshFailed
                             ? Theme.of(context).colorScheme.error
                             : textSecondary,
@@ -642,19 +647,21 @@ class _LunchPollVotesSheetState
                 tooltip: 'Refresh votes',
                 onPressed: _refreshing ? null : _reload,
                 icon: _refreshing
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: textPrimary,
+                        ),
                       )
-                    : const Icon(Icons.refresh_rounded),
+                    : Icon(Icons.refresh_rounded, color: textPrimary),
               ),
             ],
           ),
-          const SizedBox(height: 4),
           for (final opt in options)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 4, 16),
+              padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -667,6 +674,7 @@ class _LunchPollVotesSheetState
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
                             color: textPrimary,
+                            decoration: plain,
                           ),
                         ),
                       ),
@@ -676,6 +684,7 @@ class _LunchPollVotesSheetState
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
                           color: textSecondary,
+                          decoration: plain,
                         ),
                       ),
                     ],
@@ -687,28 +696,42 @@ class _LunchPollVotesSheetState
                       style: TextStyle(
                         fontSize: 13,
                         color: textSecondary,
+                        decoration: plain,
                       ),
                     )
                   else
                     for (final voter in opt.voters)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        leading: CircleAvatar(
-                          radius: 16,
-                          child: Text(
-                            voter.name.isNotEmpty
-                                ? voter.name[0].toUpperCase()
-                                : '?',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        title: Text(
-                          voter.name,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w500,
-                            color: textPrimary,
-                          ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 14,
+                              child: Text(
+                                voter.name.isNotEmpty
+                                    ? voter.name[0].toUpperCase()
+                                    : '?',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  decoration: plain,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                voter.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 14,
+                                  color: textPrimary,
+                                  decoration: plain,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                 ],

@@ -187,7 +187,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     Color accentColor,
     String? shiftTimingLine,
   ) {
-    showDialog(
+    showBlurDialog(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: surfaceColor,
@@ -274,7 +274,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
 
-    showDialog(
+    showBlurDialog(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: surfaceColor,

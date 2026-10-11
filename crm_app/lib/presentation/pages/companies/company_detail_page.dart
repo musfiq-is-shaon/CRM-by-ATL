@@ -190,7 +190,7 @@ class CompanyDetailPage extends ConsumerWidget {
 
     final textSecondary = AppThemeColors.textSecondaryColor(context);
 
-    showDialog(
+    showBlurDialog(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
@@ -317,7 +317,7 @@ class CompanyDetailPage extends ConsumerWidget {
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final cs = Theme.of(context).colorScheme;
 
-    showDialog(
+    showBlurDialog(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: surfaceColor,

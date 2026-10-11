@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/theme/app_theme_colors.dart';
 import '../../../../core/theme/design_tokens.dart';
+import '../../../../core/theme/theme_extensions.dart';
 import '../../../providers/attendance_provider.dart';
 import '../../../../data/models/attendance_model.dart';
 import '../../../widgets/app_motion.dart';
@@ -36,7 +36,9 @@ class _RecordsListState extends ConsumerState<RecordsList> {
 
   @override
   Widget build(BuildContext context) {
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
+    final dark = context.themeDark;
+    final textPrimary = AttendanceCardTone.title(dark);
+    final textSecondary = AttendanceCardTone.subtitle(dark);
 
     final periods = ['today', 'week', 'month', 'last_month', 'year'];
 
@@ -92,21 +94,21 @@ class _RecordsListState extends ConsumerState<RecordsList> {
                 Icon(
                   Icons.history,
                   size: 64,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: textSecondary,
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   'No records found',
                   style: TextStyle(
                     fontSize: 16,
-                    color: AppThemeColors.textSecondaryColor(context),
+                    color: textSecondary,
                   ),
                 ),
                 Text(
                   'for ${widget.state.period}',
                   style: TextStyle(
                     fontSize: 14,
-                    color: AppThemeColors.textSecondaryColor(context),
+                    color: textSecondary,
                   ),
                 ),
               ],
@@ -147,7 +149,7 @@ class RecordTile extends StatelessWidget {
   const RecordTile({super.key, required this.record, this.userHeader});
 
   Color statusColor(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dark = context.themeDark;
     return switch (record.status) {
       'present' => AttendanceCardTone.present(dark),
       'late' => AttendanceCardTone.lateTone(dark),
@@ -161,7 +163,7 @@ class RecordTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dark = context.themeDark;
     final statusColor = this.statusColor(context);
     final textPrimary = AttendanceCardTone.title(dark);
     final textSecondary = AttendanceCardTone.subtitle(dark);
@@ -388,16 +390,14 @@ class _DayChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final ink = selected ? Colors.white : cs.onSurface;
-    final muted = selected ? Colors.white : cs.onSurfaceVariant;
+    final dark = context.themeDark;
+    final ink = selected ? Colors.white : AttendanceCardTone.title(dark);
+    final muted = selected ? Colors.white : AttendanceCardTone.subtitle(dark);
     return PressableScale(
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: AppMotion.fast,
-        curve: AppMotion.standard,
+      child: DecoratedBox(
         decoration: BoxDecoration(
-          color: selected ? accent : cs.surfaceContainerHigh,
+          color: selected ? accent : AttendanceCardTone.well(dark),
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         child: Column(

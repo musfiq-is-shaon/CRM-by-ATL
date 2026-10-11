@@ -138,7 +138,7 @@ class ContactDetailPage extends ConsumerWidget {
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final cs = Theme.of(context).colorScheme;
 
-    showDialog(
+    showBlurDialog(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: surfaceColor,

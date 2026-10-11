@@ -6,6 +6,7 @@ import '../../../core/services/business_card_extraction_service.dart';
 import '../../../core/utils/business_card_ocr_canonical.dart';
 import 'business_card_multi_capture_page.dart';
 import '../../../core/theme/app_page_transitions.dart';
+import '../../widgets/ops/ops.dart';
 
 /// Multi-page business card scan + batched DocStrange OCR.
 class BusinessCardScanFlow {
@@ -61,7 +62,7 @@ class BusinessCardScanFlow {
       'Reading page 1 of ${pages.length}…',
     );
 
-    showDialog<void>(
+    showBlurDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => PopScope(
@@ -136,7 +137,7 @@ class BusinessCardScanFlow {
     BuildContext context, {
     required void Function(ImageSource source) onSource,
   }) async {
-    await showModalBottomSheet<void>(
+    await showBlurModalBottomSheet<void>(
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),

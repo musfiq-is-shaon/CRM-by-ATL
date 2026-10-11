@@ -185,8 +185,12 @@ class AttendanceNotifier extends StateNotifier<AttendanceState> {
     await loadToday();
   }
 
-  /// Load attendance records for period
-  Future<void> loadRecords({String period = 'month'}) async {
+  /// Load attendance records for [period], or for [dateFrom]–[dateTo] when both are set.
+  Future<void> loadRecords({
+    String period = 'month',
+    String? dateFrom,
+    String? dateTo,
+  }) async {
     final currentUserId = ref.read(currentUserIdProvider);
     if (currentUserId == null) {
       _lastLoadedUserId = null;
@@ -199,7 +203,11 @@ class AttendanceNotifier extends StateNotifier<AttendanceState> {
     final gen = ++_sessionGen;
     state = state.copyWith(isLoading: true, error: null);
     try {
-      final result = await _repository.getRecords(period: period);
+      final result = await _repository.getRecords(
+        period: period,
+        dateFrom: dateFrom,
+        dateTo: dateTo,
+      );
       if (gen != _sessionGen) return;
       state = state.copyWith(
         records: sortAttendanceRecordsByDateDesc(result.records),
@@ -428,8 +436,7 @@ final attendanceProvider =
 
 /// Aggregated status counts for the Attendance hub header (current Sun–Sat week).
 ///
-/// [present] is **all attended days** (on-time + late). [late] is the subset marked late.
-/// [total] counts each calendar row once (`present + absent + other`), not `present + late`.
+/// [present] is every attended day (on time and late). [late] is the late subset.
 class AttendanceWeekRollup {
   const AttendanceWeekRollup({
     required this.present,
@@ -464,7 +471,11 @@ class AttendanceWeekRollup {
         case 'exempt':
           break;
         case 'present':
-          onTime++;
+          if (r.isLate == true) {
+            late++;
+          } else {
+            onTime++;
+          }
           break;
         case 'late':
           late++;
@@ -489,9 +500,8 @@ class AttendanceWeekRollup {
           }
       }
     }
-    final attended = onTime + late;
     return AttendanceWeekRollup(
-      present: attended,
+      present: onTime + late,
       late: late,
       absent: absent,
       other: other,
@@ -503,6 +513,9 @@ final attendanceWeekRollupProvider =
     FutureProvider.autoDispose<AttendanceWeekRollup>((ref) async {
       final repo = ref.read(attendanceRepositoryProvider);
       final result = await repo.getRecords(period: 'week');
+      if (result.records.isNotEmpty) {
+        return AttendanceWeekRollup.fromRecords(result.records);
+      }
       final summary = result.summary;
       if (summary != null && summary.total > 0) {
         return AttendanceWeekRollup.fromSummary(summary);

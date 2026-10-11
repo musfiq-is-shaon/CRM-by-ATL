@@ -69,7 +69,7 @@ class _LunchVoteHistorySheetState extends ConsumerState<_LunchVoteHistorySheet> 
   }
 
   Future<void> _pickRange() async {
-    final picked = await showDateRangePicker(
+    final picked = await showBlurDateRangePicker(
       context: context,
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(const Duration(days: 365)),

@@ -530,7 +530,7 @@ class _SaleDetailPageState extends ConsumerState<SaleDetailPage> {
     final surfaceColor = AppThemeColors.surfaceColor(context);
     final primaryColor = Theme.of(context).colorScheme.primary;
 
-    showDialog(
+    showBlurDialog(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
@@ -573,7 +573,7 @@ class _SaleDetailPageState extends ConsumerState<SaleDetailPage> {
                 const SizedBox(height: 16),
                 InkWell(
                   onTap: () async {
-                    final date = await showDatePicker(
+                    final date = await showBlurDatePicker(
                       context: context,
                       initialDate: selectedDate,
                       firstDate: DateTime(2020),
@@ -830,7 +830,7 @@ class _SaleDetailPageState extends ConsumerState<SaleDetailPage> {
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final surfaceColor = AppThemeColors.surfaceColor(context);
 
-    showDialog<void>(
+    showBlurDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: surfaceColor,
@@ -980,7 +980,7 @@ class _SaleFormPageState extends ConsumerState<SaleFormPage> {
 
   Future<void> _pickYmdField(TextEditingController controller) async {
     final current = DateTime.tryParse(controller.text);
-    final date = await showDatePicker(
+    final date = await showBlurDatePicker(
       context: context,
       initialDate: current ?? DateTime.now(),
       firstDate: DateTime.now().subtract(const Duration(days: 365)),

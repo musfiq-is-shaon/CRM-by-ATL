@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/design_tokens.dart';
+import '../../core/theme/theme_extensions.dart';
 
 /// Readable status colors for chips sitting on the solid card faces.
 /// Kept off the theme accent so a coral or mint card does not swallow the label.
@@ -139,12 +140,12 @@ class StatusBadge extends StatelessWidget {
   }
 
   Color _foregroundColor(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dark = context.themeDark;
     return StatusInk.foreground(dark, _tone);
   }
 
   Color _backgroundColor(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dark = context.themeDark;
     return StatusInk.background(dark, _tone);
   }
 

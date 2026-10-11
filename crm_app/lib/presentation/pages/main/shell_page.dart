@@ -566,7 +566,13 @@ class _ShellPageState extends ConsumerState<ShellPage>
                   onPageChanged: (index) {
                     _commitTab(tabIds, index);
                   },
-                  children: pages,
+                  children: [
+                    for (var i = 0; i < pages.length; i++)
+                      TickerMode(
+                        enabled: i == selectedTab,
+                        child: pages[i],
+                      ),
+                  ],
                 ),
               ),
             ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../../core/theme/live_blur.dart';
 import 'matte_glass.dart';
 
 class FloatingPillNavItem {
@@ -14,6 +15,28 @@ class FloatingPillNavItem {
   final IconData icon;
   final IconData selectedIcon;
   final String label;
+}
+
+/// Bottom gap under the floating pill. A short inset stays whole; a taller one tucks 16px under the bar.
+double shellNavBottomInset(double homeInset) {
+  return homeInset <= 16 ? homeInset : homeInset - 16;
+}
+
+/// Distance from the screen bottom to the top of the floating pill.
+double shellNavTop(BuildContext context) {
+  final homeInset = MediaQuery.viewPaddingOf(context).bottom;
+  return shellNavBottomInset(homeInset) + AppSizes.floatingNavHeight;
+}
+
+/// Lift for a shell-tab plus button so it sits 12px above the pill.
+///
+/// The scaffold already places the button 16px above [MediaQuery.padding].
+double shellFabLift(BuildContext context) {
+  const fabMargin = 16.0;
+  const gap = 12.0;
+  final scaffoldInset = MediaQuery.paddingOf(context).bottom;
+  final lift = shellNavTop(context) + gap - scaffoldInset - fabMargin;
+  return lift < 0 ? 0 : lift;
 }
 
 /// Floating pill bottom navigation matching the reference boards.
@@ -38,15 +61,14 @@ class FloatingPillNav extends StatelessWidget {
     final n = items.length;
     if (n == 0) return const SizedBox.shrink();
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          0,
-          AppSpacing.lg,
-          AppSpacing.sm,
-        ),
+    final bottom = shellNavBottomInset(MediaQuery.viewPaddingOf(context).bottom);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        bottom,
+      ),
         child: GlassSurface(
           borderRadius: BorderRadius.circular(AppRadius.pill),
           sigma: 8,
@@ -61,20 +83,13 @@ class FloatingPillNav extends StatelessWidget {
                   AnimatedPositioned(
                     duration: AppMotion.normal,
                     curve: AppMotion.emphasizedDecel,
-                    left: cellW * idx + 6,
-                    top: 6,
-                    bottom: 6,
-                    width: cellW - 12,
-                    child: AnimatedContainer(
-                      duration: AppMotion.fast,
-                      curve: AppMotion.standard,
-                      decoration: BoxDecoration(
-                        color: dragging
-                            ? cs.primary.withValues(alpha: 0.28)
-                            : cs.primary
-                                .withValues(alpha: isDark ? 0.22 : 0.14),
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                      ),
+                    left: cellW * idx + 2,
+                    top: 4,
+                    bottom: 4,
+                    width: cellW - 4,
+                    child: _NavGlassHighlight(
+                      dark: isDark,
+                      dragging: dragging,
                     ),
                   ),
                   Row(
@@ -88,7 +103,9 @@ class FloatingPillNav extends StatelessWidget {
                             HapticFeedback.selectionClick();
                             onDestinationSelected(i);
                           },
-                          child: Column(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               AnimatedScale(
@@ -149,6 +166,7 @@ class FloatingPillNav extends StatelessWidget {
                                 ),
                               ),
                             ],
+                            ),
                           ),
                         ),
                       );
@@ -158,6 +176,32 @@ class FloatingPillNav extends StatelessWidget {
               );
             },
           ),
+          ),
+        ),
+    );
+  }
+}
+
+class _NavGlassHighlight extends StatelessWidget {
+  const _NavGlassHighlight({required this.dark, required this.dragging});
+
+  final bool dark;
+  final bool dragging;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(AppRadius.pill);
+    return ClipRRect(
+      borderRadius: radius,
+      child: liveBlur(
+        sigma: dragging ? 28 : 24,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            color: Colors.white.withValues(alpha: dark ? 0.06 : 0.10),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: dark ? 0.20 : 0.40),
+            ),
           ),
         ),
       ),

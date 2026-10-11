@@ -58,7 +58,7 @@ class _ShiftsAdminPageState extends ConsumerState<ShiftsAdminPage>
     var chosen = shift;
     var query = '';
 
-    final result = await showDialog<String>(
+    final result = await showBlurDialog<String>(
       context: context,
       builder: (ctx) {
         return StatefulBuilder(

@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme_colors.dart';
+import '../../../core/theme/theme_extensions.dart';
 import '../../../core/utils/async_load_helper.dart';
 import '../../../core/utils/attendance_week_utils.dart';
 import '../../../data/models/attendance_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/repositories/attendance_repository.dart';
 import '../../providers/user_provider.dart';
+import '../../widgets/crm_card.dart';
 import '../../widgets/list_page_state.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/ops/ops.dart';
@@ -189,7 +191,7 @@ class _TeamAttendanceTabState extends ConsumerState<TeamAttendanceTab> {
 
   @override
   Widget build(BuildContext context) {
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
+    final textPrimary = AttendanceCardTone.title(context.themeDark);
     final usersState = ref.watch(usersProvider);
     final people = [...usersState.users]..sort(
         (a, b) => _personName(a).toLowerCase().compareTo(

@@ -71,7 +71,7 @@ class _LunchPollsAdminPageState extends ConsumerState<LunchPollsAdminPage> {
   bool _canClosePoll(LunchPoll poll) => poll.canAdminClosePoll;
 
   Future<void> _closePollCard(LunchPoll poll) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showBlurDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Close poll?'),
@@ -109,7 +109,7 @@ class _LunchPollsAdminPageState extends ConsumerState<LunchPollsAdminPage> {
   Future<void> _confirmDeletePoll(LunchPoll poll) async {
     final cs = Theme.of(context).colorScheme;
     final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final ok = await showDialog<bool>(
+    final ok = await showBlurDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Delete poll', style: TextStyle(color: textPrimary)),

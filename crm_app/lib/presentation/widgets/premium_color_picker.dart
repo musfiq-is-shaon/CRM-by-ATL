@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../core/theme/theme_extensions.dart';
+import 'ops/ops.dart';
 
 /// Curated brand presets (coral / mint / periwinkle / amber + close variants).
 const List<Color> kPresetPalette = AppColors.accentPresets;
@@ -16,7 +17,7 @@ Future<Color?> showPremiumColorPicker(
   List<Color>? recentColors,
   void Function(Color)? onColorChanged,
 }) {
-  return showModalBottomSheet<Color>(
+  return showBlurModalBottomSheet<Color>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,

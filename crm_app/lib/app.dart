@@ -10,6 +10,7 @@ import 'core/navigation/app_navigator.dart';
 import 'core/services/notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/design_tokens.dart';
+import 'core/theme/theme_extensions.dart';
 import 'presentation/providers/accent_color_provider.dart';
 import 'presentation/providers/amoled_provider.dart';
 import 'presentation/providers/attendance_provider.dart';
@@ -274,6 +275,18 @@ class _CRMAppState extends ConsumerState<CRMApp>
             duration: AppMotion.normal,
             curve: AppMotion.standard,
           ),
+          builder: (context, child) {
+            final dark = switch (themeMode) {
+              ThemeMode.dark => true,
+              ThemeMode.light => false,
+              ThemeMode.system =>
+                MediaQuery.platformBrightnessOf(context) == Brightness.dark,
+            };
+            return ResolvedTheme(
+              dark: dark,
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
           home: IosForceUpdateGate(
             child: Stack(
               fit: StackFit.expand,

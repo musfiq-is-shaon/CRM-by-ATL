@@ -1,9 +1,7 @@
-import 'dart:math' as math;
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/live_blur.dart';
 import '../../core/theme/module_atmosphere.dart';
 import 'app_motion.dart';
 
@@ -53,92 +51,10 @@ class MatteBackdrop extends StatelessWidget {
             stops: const [0.0, 0.4, 1],
           ),
         ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const IgnorePointer(
-              child: RepaintBoundary(child: _GrainOverlay()),
-            ),
-            LiveMotion(child: child),
-          ],
-        ),
+        child: LiveMotion(child: child),
       ),
     );
   }
-}
-
-class _GrainOverlay extends StatelessWidget {
-  const _GrainOverlay();
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return CustomPaint(
-      painter: _GrainPainter(
-        tint: dark
-            ? Colors.white.withValues(alpha: 0.22)
-            : const Color(0xFF8B849C).withValues(alpha: 0.42),
-      ),
-      child: const SizedBox.expand(),
-    );
-  }
-}
-
-class _GrainPainter extends CustomPainter {
-  _GrainPainter({required this.tint});
-
-  final Color tint;
-
-  static ui.Picture? _tile;
-
-  static ui.Picture _grainTile() {
-    const side = 128.0;
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    final random = math.Random(42);
-    final paint = Paint();
-    for (var i = 0; i < 1400; i++) {
-      final alpha = 0.15 + random.nextDouble() * 0.85;
-      paint.color = Colors.white.withValues(alpha: alpha);
-      final s = random.nextBool() ? 1.0 : 1.4;
-      canvas.drawRect(
-        Rect.fromLTWH(
-          random.nextDouble() * side,
-          random.nextDouble() * side,
-          s,
-          s,
-        ),
-        paint,
-      );
-    }
-    return recorder.endRecording();
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    _tile ??= _grainTile();
-    final tile = _tile!;
-    canvas.saveLayer(
-      Offset.zero & size,
-      Paint()
-        ..color = tint
-        ..blendMode = BlendMode.softLight,
-    );
-    const side = 128.0;
-    for (var y = 0.0; y < size.height; y += side) {
-      for (var x = 0.0; x < size.width; x += side) {
-        canvas.save();
-        canvas.translate(x, y);
-        canvas.drawPicture(tile);
-        canvas.restore();
-      }
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _GrainPainter oldDelegate) =>
-      oldDelegate.tint != tint;
 }
 
 /// Shows the header-edge frost only after the list has moved.
@@ -206,8 +122,8 @@ class ScrollEdgeFrost extends StatelessWidget {
       child: SizedBox(
         height: height,
         child: ClipRect(
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: liveBlur(
+            sigma: 14,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -249,9 +165,11 @@ class GlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = forceDark || Theme.of(context).brightness == Brightness.dark;
-    final fill = dark
-        ? const Color(0xD0141210)
-        : Colors.white.withValues(alpha: 0.88);
+    final fill = androidSkipsLiveBlur
+        ? (dark ? const Color(0xF2141210) : Colors.white.withValues(alpha: 0.94))
+        : (dark
+            ? const Color(0xD0141210)
+            : Colors.white.withValues(alpha: 0.88));
     final edge = dark
         ? Colors.white.withValues(alpha: 0.28)
         : Colors.white;
@@ -260,8 +178,8 @@ class GlassSurface extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+      child: liveBlur(
+        sigma: sigma,
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: fill,

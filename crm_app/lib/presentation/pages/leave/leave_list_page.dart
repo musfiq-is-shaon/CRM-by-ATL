@@ -14,6 +14,7 @@ import '../../../data/models/leave_model.dart';
 import '../../../core/utils/async_load_helper.dart';
 import '../../widgets/searchable_dropdown.dart';
 import '../../widgets/themed_panel.dart';
+import '../../widgets/crm_card.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/list_page_state.dart';
 import '../../widgets/loading_widget.dart';
@@ -32,10 +33,6 @@ class LeaveListPage extends ConsumerStatefulWidget {
 }
 
 class _LeaveListPageState extends ConsumerState<LeaveListPage> {
-  /// Null until the person picker is changed. Apply then keeps any saved ids.
-  String? _pickedUserId;
-  bool _personTouched = false;
-
   @override
   void initState() {
     super.initState();
@@ -46,9 +43,198 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
     });
   }
 
-  String _fmtDay(DateTime d) {
-    final x = d.toLocal();
-    return '${x.year}-${x.month.toString().padLeft(2, '0')}-${x.day.toString().padLeft(2, '0')}';
+  void _showAllLeaveFilters() {
+    final filters = ref.read(leaveProvider).adminAllFilters;
+    final usersState = ref.read(usersProvider);
+    final textPrimary = AppThemeColors.textPrimaryColor(context);
+    final textSecondary = AppThemeColors.textSecondaryColor(context);
+    final primary = Theme.of(context).colorScheme.primary;
+    final surface = AppThemeColors.surfaceColor(context);
+    final border = AppThemeColors.borderColor(context);
+    final storedIds = filters.userIds
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+
+    var start = filters.startDate;
+    var end = filters.endDate;
+    String? personId = storedIds.isEmpty ? null : storedIds.first;
+    var personTouched = false;
+
+    showOpsBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setModalState) {
+          User? selected;
+          for (final user in usersState.users) {
+            if (user.id == personId) {
+              selected = user;
+              break;
+            }
+          }
+          return SingleChildScrollView(
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: AppSpacing.md,
+                right: AppSpacing.md,
+                top: AppSpacing.md,
+                bottom: AppSpacing.md + MediaQuery.viewInsetsOf(sheetContext).bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Filters',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: textPrimary,
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () {
+                          ref.read(leaveProvider.notifier).clearAdminAllFilters();
+                          ref.read(leaveProvider.notifier).loadLeaves();
+                          Navigator.pop(sheetContext);
+                        },
+                        child: Text(
+                          'Clear All',
+                          style: TextStyle(
+                            color: primary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    'Person',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: border),
+                    ),
+                    child: SearchableDropdown<User>(
+                      items: usersState.users,
+                      value: selected,
+                      hintText: 'All people',
+                      labelText: '',
+                      isLoading: usersState.isLoading,
+                      dropdownColor: surface,
+                      textColor: textPrimary,
+                      hintColor: textSecondary,
+                      itemLabelBuilder: (user) => user.name,
+                      onChanged: (user) {
+                        setModalState(() {
+                          personTouched = true;
+                          personId = user?.id;
+                        });
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    'Dates',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _LeaveFilterDate(
+                          label: 'Start date',
+                          date: start,
+                          textPrimary: textPrimary,
+                          textSecondary: textSecondary,
+                          borderColor: border,
+                          surfaceColor: surface,
+                          onTap: () async {
+                            final picked = await showBlurDatePicker(
+                              context: sheetContext,
+                              initialDate: start ?? DateTime.now(),
+                              firstDate: DateTime(2000),
+                              lastDate: DateTime(2100),
+                            );
+                            if (picked != null) {
+                              setModalState(() => start = picked);
+                            }
+                          },
+                          onClear: () => setModalState(() => start = null),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _LeaveFilterDate(
+                          label: 'End date',
+                          date: end,
+                          textPrimary: textPrimary,
+                          textSecondary: textSecondary,
+                          borderColor: border,
+                          surfaceColor: surface,
+                          onTap: () async {
+                            final picked = await showBlurDatePicker(
+                              context: sheetContext,
+                              initialDate: end ?? DateTime.now(),
+                              firstDate: DateTime(2000),
+                              lastDate: DateTime(2100),
+                            );
+                            if (picked != null) {
+                              setModalState(() => end = picked);
+                            }
+                          },
+                          onClear: () => setModalState(() => end = null),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () {
+                        ref.read(leaveProvider.notifier).patchAdminAllFilters(
+                              startDate: start,
+                              endDate: end,
+                              userIds: personTouched
+                                  ? (personId ?? '')
+                                  : filters.userIds,
+                              clearStart: start == null,
+                              clearEnd: end == null,
+                            );
+                        ref
+                            .read(leaveProvider.notifier)
+                            .applyAdminAllFiltersAndReload();
+                        Navigator.pop(sheetContext);
+                      },
+                      child: const Text('Apply Filters'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -58,7 +244,6 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
     }
 
     final state = ref.watch(leaveProvider);
-    final usersState = ref.watch(usersProvider);
     final leaveElevated = ref.watch(leaveManagementElevatedProvider);
     final jwtAdmin = ref.watch(isAdminProvider);
     final me = ref.watch(rbacMeProvider);
@@ -66,9 +251,15 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
     final showHrAdminEntry = jwtAdmin || hasHrModule;
     final textPrimary = AppThemeColors.textPrimaryColor(context);
     final textSecondary = AppThemeColors.textSecondaryColor(context);
-    final borderColor = AppThemeColors.borderColor(context);
-    final cardFill = AppThemeColors.cardColor(context);
     final primary = Theme.of(context).colorScheme.primary;
+    final onHero = ModuleAtmosphere.of(
+      ModuleKind.leave,
+      scheme: Theme.of(context).colorScheme,
+    ).onHero;
+    final allFilters = state.adminAllFilters;
+    final activeFilterCount = (allFilters.startDate != null ? 1 : 0) +
+        (allFilters.endDate != null ? 1 : 0) +
+        (allFilters.userIds.trim().isNotEmpty ? 1 : 0);
 
     final showTeamChip =
         leaveElevated || (state.reportingInfo?.isReportingManager ?? false);
@@ -93,14 +284,50 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
       atmosphere: ModuleKind.leave,
       title: 'Leave',
       subtitle: 'Requests & balances',
-      heroTrailing: PopupMenuButton<String>(
-        icon: Icon(
-          Icons.more_vert,
-          color: ModuleAtmosphere.of(
-            ModuleKind.leave,
-            scheme: Theme.of(context).colorScheme,
-          ).onHero,
-        ),
+      heroTrailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showAllChip && state.scope == LeaveListScope.all)
+            IconButton(
+              tooltip: activeFilterCount > 0
+                  ? 'Filters, $activeFilterCount active'
+                  : 'Filters',
+              visualDensity: VisualDensity.compact,
+              onPressed: _showAllLeaveFilters,
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(Icons.tune_rounded, color: onHero, size: 22),
+                  if (activeFilterCount > 0)
+                    Positioned(
+                      right: -6,
+                      top: -4,
+                      child: Container(
+                        width: 14,
+                        height: 14,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: onHero,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          activeFilterCount > 9 ? '9+' : '$activeFilterCount',
+                          style: TextStyle(
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? const Color(0xFF141218)
+                                : Colors.white,
+                            fontSize: 8,
+                            fontWeight: FontWeight.w700,
+                            height: 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          PopupMenuButton<String>(
+        icon: Icon(Icons.more_vert, color: onHero),
         onSelected: (value) {
           if (value == 'balances') {
             Navigator.push<void>(
@@ -128,6 +355,8 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
               value: 'hr_admin',
               child: Text('HR: types, weekends, holidays'),
             ),
+        ],
+          ),
         ],
       ),
       onFabPressed: () async {
@@ -218,166 +447,6 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
                 ),
               ),
             ),
-          if (state.scope == LeaveListScope.all && leaveElevated)
-            Padding(
-              padding: AppThemeColors.listPagePaddingTightTop,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: cardFill,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: borderColor),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Filter all leaves',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          OutlinedButton(
-                            onPressed: () async {
-                              final initial =
-                                  state.adminAllFilters.startDate ??
-                                  DateTime.now();
-                              final d = await showDatePicker(
-                                context: context,
-                                initialDate: initial,
-                                firstDate: DateTime(2000),
-                                lastDate: DateTime(2100),
-                              );
-                              if (d != null && context.mounted) {
-                                ref
-                                    .read(leaveProvider.notifier)
-                                    .patchAdminAllFilters(startDate: d);
-                              }
-                            },
-                            child: Text(
-                              state.adminAllFilters.startDate == null
-                                  ? 'Start date'
-                                  : 'From ${_fmtDay(state.adminAllFilters.startDate!)}',
-                            ),
-                          ),
-                          OutlinedButton(
-                            onPressed: () async {
-                              final initial =
-                                  state.adminAllFilters.endDate ??
-                                  DateTime.now();
-                              final d = await showDatePicker(
-                                context: context,
-                                initialDate: initial,
-                                firstDate: DateTime(2000),
-                                lastDate: DateTime(2100),
-                              );
-                              if (d != null && context.mounted) {
-                                ref
-                                    .read(leaveProvider.notifier)
-                                    .patchAdminAllFilters(endDate: d);
-                              }
-                            },
-                            child: Text(
-                              state.adminAllFilters.endDate == null
-                                  ? 'End date'
-                                  : 'To ${_fmtDay(state.adminAllFilters.endDate!)}',
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              ref
-                                  .read(leaveProvider.notifier)
-                                  .patchAdminAllFilters(
-                                    clearStart: true,
-                                    clearEnd: true,
-                                  );
-                            },
-                            child: const Text('Clear dates'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Builder(
-                        builder: (context) {
-                          final storedIds = state.adminAllFilters.userIds
-                              .split(',')
-                              .map((s) => s.trim())
-                              .where((s) => s.isNotEmpty)
-                              .toList();
-                          final displayId = _personTouched
-                              ? _pickedUserId
-                              : (storedIds.isEmpty ? null : storedIds.first);
-                          User? selectedPerson;
-                          for (final user in usersState.users) {
-                            if (user.id == displayId) {
-                              selectedPerson = user;
-                              break;
-                            }
-                          }
-                          return SearchableDropdown<User>(
-                            items: usersState.users,
-                            value: selectedPerson,
-                            hintText: 'All people',
-                            labelText: 'Person',
-                            isLoading: usersState.isLoading,
-                            dropdownColor: cardFill,
-                            textColor: textPrimary,
-                            hintColor: textSecondary,
-                            itemLabelBuilder: (u) => u.name,
-                            onChanged: (user) {
-                              setState(() {
-                                _personTouched = true;
-                                _pickedUserId = user?.id;
-                              });
-                            },
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          FilledButton(
-                            onPressed: () {
-                              final userIds = _personTouched
-                                  ? (_pickedUserId ?? '')
-                                  : state.adminAllFilters.userIds;
-                              ref
-                                  .read(leaveProvider.notifier)
-                                  .patchAdminAllFilters(userIds: userIds);
-                              ref
-                                  .read(leaveProvider.notifier)
-                                  .applyAdminAllFiltersAndReload();
-                            },
-                            child: const Text('Apply'),
-                          ),
-                          const SizedBox(width: 8),
-                          TextButton(
-                            onPressed: () {
-                              setState(() {
-                                _personTouched = false;
-                                _pickedUserId = null;
-                              });
-                              ref
-                                  .read(leaveProvider.notifier)
-                                  .clearAdminAllFilters();
-                              ref.read(leaveProvider.notifier).loadLeaves();
-                            },
-                            child: const Text('Reset filters'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
           Expanded(
             child: AsyncScreenView(
               isLoading: state.isLoading,
@@ -387,7 +456,7 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
               isEmpty: state.leaves.isEmpty,
               onRetry: () => ref.read(leaveProvider.notifier).loadLeaves(refresh: true),
               emptyTitle: 'No leave requests here',
-              emptySubtitle: 'Try another tab or tap Apply',
+              emptySubtitle: 'Try another tab or open Filters',
               emptyIcon: Icons.event_busy_outlined,
               emptyButtonText: 'Apply for leave',
               onEmptyAction: () {
@@ -479,7 +548,7 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
 
   Future<void> _confirmRejectTeam(BuildContext context, String leaveId) async {
     final controller = TextEditingController();
-    final submitted = await showDialog<bool>(
+    final submitted = await showBlurDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Reject leave'),
@@ -593,13 +662,32 @@ class _LeaveTile extends StatelessWidget {
   final VoidCallback? onApprove;
   final VoidCallback? onReject;
 
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
   String _dateRange() {
     final a = entry.startDate;
     final b = entry.endDate;
-    if (a == null && b == null) return '—';
+    if (a == null && b == null) return '';
     if (a != null && b != null) {
-      if (a.year == b.year && a.month == b.month && a.day == b.day) {
-        return _fmt(a);
+      final sameDay =
+          a.year == b.year && a.month == b.month && a.day == b.day;
+      if (sameDay) return _fmt(a);
+      if (a.year == b.year) {
+        final start = a.toLocal();
+        return '${_months[start.month - 1]} ${start.day} → ${_fmt(b)}';
       }
       return '${_fmt(a)} → ${_fmt(b)}';
     }
@@ -608,7 +696,7 @@ class _LeaveTile extends StatelessWidget {
 
   String _fmt(DateTime d) {
     final x = d.toLocal();
-    return '${x.year}-${x.month.toString().padLeft(2, '0')}-${x.day.toString().padLeft(2, '0')}';
+    return '${_months[x.month - 1]} ${x.day}, ${x.year}';
   }
 
   /// Prefer working days; otherwise total days; half-day hint if counts missing.
@@ -650,27 +738,50 @@ class _LeaveTile extends StatelessWidget {
     return '$d days';
   }
 
+  String? _daysFact() {
+    final base = _daysSummaryLine();
+    final part = _halfDayPartLabel();
+    if (base == null) {
+      if (entry.isHalfDay != true) return null;
+      return part == null ? 'Half day' : 'Half day · $part';
+    }
+    if (part == null) return base;
+    return '$base · $part';
+  }
+
+  String? _halfDayPartLabel() {
+    final raw = entry.halfDayPart?.trim().toLowerCase() ?? '';
+    return switch (raw) {
+      '' => null,
+      'morning' || 'first_half' || 'first' => 'Morning',
+      'afternoon' || 'second_half' || 'second' => 'Afternoon',
+      _ => entry.halfDayPart!.trim(),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final primary = Theme.of(context).colorScheme.primary;
-    final daysLine = _daysSummaryLine();
-    final subtitleParts = <String>[
-      if (showApplicant &&
-          entry.userName != null &&
-          entry.userName!.isNotEmpty)
-        entry.userName!,
-      _dateRange(),
-      if (entry.isHalfDay == true) 'Half day',
-      ?daysLine,
-      if (_isAdditionalLeave)
-        'Additional ${_formatAdditionalDays(entry.additionalLeaveDays!)}',
-    ];
+    final applicant = showApplicant ? (entry.userName?.trim() ?? '') : '';
+    final when = _dateRange();
+    final days = _daysFact() ?? '';
+    final extra = _isAdditionalLeave
+        ? _formatAdditionalDays(entry.additionalLeaveDays!)
+        : '';
 
     final canReview = onApprove != null && onReject != null;
     return OpsListCard(
       staggerIndex: staggerIndex,
       title: entry.leaveTypeName ?? entry.leaveTypeId ?? 'Leave request',
-      subtitle: subtitleParts.isEmpty ? null : subtitleParts.join(' · '),
+      detail: _LeaveCardFacts(
+        who: applicant,
+        when: when,
+        days: days,
+        extra: extra,
+        body: ModuleCardFace.title(dark),
+        muted: ModuleCardFace.subtitle(dark),
+      ),
       leading: OpsListCard.iconChip(
         context,
         icon: Icons.event_available_outlined,
@@ -712,6 +823,87 @@ class _LeaveTile extends StatelessWidget {
       ),
       onTap: onTileTap,
       showChevron: !canReview,
+    );
+  }
+}
+
+class _LeaveCardFacts extends StatelessWidget {
+  const _LeaveCardFacts({
+    required this.who,
+    required this.when,
+    required this.days,
+    required this.extra,
+    required this.body,
+    required this.muted,
+  });
+
+  final String who;
+  final String when;
+  final String days;
+  final String extra;
+  final Color body;
+  final Color muted;
+
+  @override
+  Widget build(BuildContext context) {
+    if (who.isEmpty && when.isEmpty && days.isEmpty && extra.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final labelStyle = TextStyle(
+      color: muted,
+      fontSize: 11,
+      height: 1.2,
+      fontWeight: FontWeight.w500,
+    );
+    final valueStyle = TextStyle(
+      color: muted,
+      fontSize: 12,
+      height: 1.2,
+      fontWeight: FontWeight.w500,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (who.isNotEmpty)
+          Text(
+            who,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: body,
+              fontSize: 12,
+              height: 1.2,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        if (when.isNotEmpty) _fact('When', when, labelStyle, valueStyle),
+        if (days.isNotEmpty) _fact('Days', days, labelStyle, valueStyle),
+        if (extra.isNotEmpty) _fact('Extra', extra, labelStyle, valueStyle),
+      ],
+    );
+  }
+
+  Widget _fact(
+    String label,
+    String value,
+    TextStyle labelStyle,
+    TextStyle valueStyle,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        children: [
+          SizedBox(width: 40, child: Text(label, style: labelStyle)),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: valueStyle,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -823,6 +1015,72 @@ class _LeaveBalanceStrip extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _LeaveFilterDate extends StatelessWidget {
+  const _LeaveFilterDate({
+    required this.label,
+    required this.date,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.borderColor,
+    required this.surfaceColor,
+    required this.onTap,
+    required this.onClear,
+  });
+
+  final String label;
+  final DateTime? date;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color borderColor;
+  final Color surfaceColor;
+  final VoidCallback onTap;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = date == null
+        ? label
+        : '${date!.day}/${date!.month}/${date!.year}';
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          color: surfaceColor,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.calendar_today, size: 18, color: textSecondary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                shown,
+                style: TextStyle(
+                  color: date != null ? textPrimary : textSecondary,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+            if (date != null)
+              GestureDetector(
+                onTap: onClear,
+                child: Icon(Icons.close, size: 18, color: textSecondary),
+              )
+            else
+              Icon(Icons.arrow_drop_down, color: textSecondary),
+          ],
+        ),
       ),
     );
   }

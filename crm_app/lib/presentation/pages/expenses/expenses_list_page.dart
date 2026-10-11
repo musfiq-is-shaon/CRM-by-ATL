@@ -6,11 +6,13 @@ import '../../../core/constants/rbac_page_keys.dart';
 import '../../../core/theme/app_theme_colors.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/company_model.dart';
+import '../../../data/models/expense_model.dart';
 import '../../providers/expense_provider.dart';
 import '../../providers/company_provider.dart';
 import '../../providers/rbac_provider.dart'
     show rbacAccessDigestProvider, rbacModuleAdminProvider;
 import '../../../core/utils/async_load_helper.dart';
+import '../../widgets/floating_pill_nav.dart';
 import '../../widgets/crm_card.dart';
 import '../../widgets/app_search_filter_bar.dart';
 import '../../widgets/ops/ops.dart';
@@ -298,7 +300,7 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage>
                         borderColor: borderColor,
                         surfaceColor: surfaceColor,
                         onTap: () async {
-                          final date = await showDatePicker(
+                          final date = await showBlurDatePicker(
                             context: context,
                             initialDate: dateFrom ?? DateTime.now(),
                             firstDate: DateTime(2020),
@@ -322,7 +324,7 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage>
                         borderColor: borderColor,
                         surfaceColor: surfaceColor,
                         onTap: () async {
-                          final date = await showDatePicker(
+                          final date = await showBlurDatePicker(
                             context: context,
                             initialDate: dateTo ?? DateTime.now(),
                             firstDate: DateTime(2020),
@@ -459,37 +461,41 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage>
               )
             : FadeInContent(
                 child: ListView.builder(
-                  padding: AppThemeColors.listPagePadding,
+                  padding: AppThemeColors.listPagePadding.copyWith(
+                    bottom: shellNavTop(context) +
+                        12 +
+                        AppSizes.fabSize +
+                        AppSpacing.md,
+                  ),
                   physics: const AlwaysScrollableScrollPhysics(),
                   itemCount: expenses.length,
                   itemBuilder: (context, index) {
                     final expense = expenses[index];
                     final company = expense.company?.name.trim() ?? '';
                     final when = expense.date?.toLocal();
-                    final dateLabel = when == null
-                        ? null
-                        : '${when.day}/${when.month}/${when.year}';
+                    final dateLabel = when == null ? '' : _expenseDate(when);
                     final from = expense.fromLocation?.trim() ?? '';
                     final to = expense.toLocation?.trim() ?? '';
-                    final route = (from.isEmpty && to.isEmpty)
-                        ? ''
-                        : '$from → $to';
                     final purpose = expense.purposeSummaryLine;
+                    final trip = _expenseTrip(expense);
                     final dark =
                         Theme.of(context).brightness == Brightness.dark;
                     final amountInk = ModuleCardFace.mark(
                       ModuleKind.expenses,
                       dark,
                     );
-                    final meta = [
-                      if (dateLabel != null && dateLabel.isNotEmpty) dateLabel,
-                      if (purpose.isNotEmpty) purpose,
-                      if (route.isNotEmpty) route,
-                    ].join(' · ');
                     return OpsListCard(
                       staggerIndex: index,
                       title: company.isEmpty ? expense.formattedAmount : company,
-                      subtitle: meta.isEmpty ? null : meta,
+                      detail: _ConveyanceCardFacts(
+                        date: dateLabel,
+                        trip: trip,
+                        from: from,
+                        to: to,
+                        purpose: purpose,
+                        body: ModuleCardFace.title(dark),
+                        muted: ModuleCardFace.subtitle(dark),
+                      ),
                       leading: OpsListCard.iconChip(
                         context,
                         icon: Icons.route_rounded,
@@ -531,6 +537,122 @@ class _ExpensesListPageState extends ConsumerState<ExpensesListPage>
     );
   }
 
+}
+
+const _expenseMonths = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+String _expenseDate(DateTime date) {
+  final x = date.toLocal();
+  return '${_expenseMonths[x.month - 1]} ${x.day}, ${x.year}';
+}
+
+String _expenseTrip(Expense expense) {
+  if (expense.isRoundTrip) return 'Round';
+  if (expense.isSingleTrip) return 'Single';
+  final raw = expense.tripType?.trim() ?? '';
+  if (raw.isEmpty) return '';
+  return raw.replaceAll('_', ' ');
+}
+
+class _ConveyanceCardFacts extends StatelessWidget {
+  const _ConveyanceCardFacts({
+    required this.date,
+    required this.trip,
+    required this.from,
+    required this.to,
+    required this.purpose,
+    required this.body,
+    required this.muted,
+  });
+
+  final String date;
+  final String trip;
+  final String from;
+  final String to;
+  final String purpose;
+  final Color body;
+  final Color muted;
+
+  @override
+  Widget build(BuildContext context) {
+    if (date.isEmpty &&
+        trip.isEmpty &&
+        from.isEmpty &&
+        to.isEmpty &&
+        purpose.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final labelStyle = TextStyle(
+      color: muted,
+      fontSize: 11,
+      height: 1.2,
+      fontWeight: FontWeight.w500,
+    );
+    final valueStyle = TextStyle(
+      color: muted,
+      fontSize: 12,
+      height: 1.2,
+      fontWeight: FontWeight.w500,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (purpose.isNotEmpty)
+          Text(
+            purpose,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: body,
+              fontSize: 12,
+              height: 1.2,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        if (date.isNotEmpty) _fact('Date', date, labelStyle, valueStyle),
+        if (trip.isNotEmpty) _fact('Trip', trip, labelStyle, valueStyle),
+        if (from.isNotEmpty) _fact('From', from, labelStyle, valueStyle),
+        if (to.isNotEmpty) _fact('To', to, labelStyle, valueStyle),
+      ],
+    );
+  }
+
+  Widget _fact(
+    String label,
+    String value,
+    TextStyle labelStyle,
+    TextStyle valueStyle,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        children: [
+          SizedBox(width: 40, child: Text(label, style: labelStyle)),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: valueStyle,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 Widget _expenseDateFilterButton({

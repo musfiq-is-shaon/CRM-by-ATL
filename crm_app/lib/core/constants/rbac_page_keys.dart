@@ -4,6 +4,9 @@ class RbacPageKey {
   RbacPageKey._();
 
   static const String sales = 'sales';
+  static const String rfq = 'rfq';
+  static const String accounts = 'accounts';
+  static const String purchase = 'purchase';
   static const String tasks = 'tasks';
   static const String expenses = 'expenses';
   static const String contacts = 'contacts';

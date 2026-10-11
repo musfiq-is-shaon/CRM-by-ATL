@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_page_transitions.dart';
 import '../../core/theme/app_theme_colors.dart';
+import '../../core/theme/module_atmosphere.dart';
+import '../../data/models/company_profile_model.dart';
 import '../pages/settings/company_profile_edit_page.dart';
 import '../pages/settings/edit_profile_page.dart';
 import '../providers/auth_provider.dart';
 import '../providers/shift_provider.dart';
 import '../providers/rbac_provider.dart' show companyProfileEditAllowedProvider;
 import '../providers/company_profile_provider.dart';
+import 'app_semantic_pill.dart';
 import 'avatar_widget.dart';
 import 'crm_card.dart';
 
@@ -41,20 +44,33 @@ class _ProfileOverviewBodyState extends ConsumerState<ProfileOverviewBody> {
     return parts.isEmpty ? '—' : parts.join(', ');
   }
 
+  String _titleCase(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty) return 'User';
+    return text
+        .split(RegExp(r'[\s_]+'))
+        .where((part) => part.isNotEmpty)
+        .map(
+          (part) =>
+              part[0].toUpperCase() + part.substring(1).toLowerCase(),
+        )
+        .join(' ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
     final canEditCompanyProfile = ref.watch(companyProfileEditAllowedProvider);
     final companyState = ref.watch(companyProfileProvider);
     final company = companyState.profile;
-
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = ModuleCardFace.title(dark);
+    final muted = ModuleCardFace.subtitle(dark);
 
     final profileName = user?.name ?? 'User';
     final email = _dash(user?.email);
     final phone = _dash(user?.phone);
-    final role = user?.role ?? 'user';
+    final role = _titleCase(user?.role ?? 'user');
     final shiftAsync = ref.watch(userProfileShiftProvider);
     final shiftLabel = shiftAsync.when(
       skipLoadingOnReload: true,
@@ -66,257 +82,322 @@ class _ProfileOverviewBodyState extends ConsumerState<ProfileOverviewBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _identityBlock(
-          context: context,
-          profileName: profileName,
-          role: role,
-          shiftLabel: shiftLabel,
-          email: email,
-          phone: phone,
-          textPrimary: textPrimary,
-          textSecondary: textSecondary,
-          onEdit: () async {
-            final ok = await Navigator.of(context).push<bool>(
-              AppPageRoute(builder: (_) => const EditProfilePage()),
-            );
-            if (ok == true && mounted) setState(() {});
-          },
-        ),
-        const SizedBox(height: 16),
-        _sectionCard(
-          context: context,
-          title: 'Company',
-          subtitle: 'Organization information',
-          onEdit: canEditCompanyProfile && company != null
-              ? () async {
-                  final ok = await Navigator.of(context).push<bool>(
-                    AppPageRoute(
-                      builder: (_) => CompanyProfileEditPage(initial: company),
+        CRMCard(
+          padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AvatarWidget(name: profileName, size: 64),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            profileName,
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.3,
+                              height: 1.1,
+                              color: ink,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          AppSemanticPill(label: role),
+                          const SizedBox(height: 8),
+                          Text(
+                            shiftLabel,
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.3,
+                              color: muted,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  );
-                  if (ok == true && mounted) {
-                    await ref.read(companyProfileProvider.notifier).load();
-                  }
-                }
-              : null,
-          child: _buildCompanyBody(
-            context,
-            companyState: companyState,
-            company: company,
-            textPrimary: textPrimary,
-            textSecondary: textSecondary,
+                  ),
+                  _EditButton(
+                    tooltip: 'Edit profile',
+                    onPressed: () async {
+                      final ok = await Navigator.of(context).push<bool>(
+                        AppPageRoute(builder: (_) => const EditProfilePage()),
+                      );
+                      if (ok == true && mounted) setState(() {});
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Divider(height: 1, color: ModuleCardFace.edge(ModuleKind.settings, dark)),
+              const SizedBox(height: 6),
+              _ContactRow(icon: Icons.mail_outline_rounded, value: email),
+              _ContactRow(icon: Icons.phone_outlined, value: phone),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        CRMCard(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const _Mark(icon: Icons.apartment_rounded),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Company',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.2,
+                            color: ink,
+                          ),
+                        ),
+                        Text(
+                          'Organization',
+                          style: TextStyle(fontSize: 12, color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (canEditCompanyProfile && company != null)
+                    _EditButton(
+                      tooltip: 'Edit company',
+                      onPressed: () async {
+                        final ok = await Navigator.of(context).push<bool>(
+                          AppPageRoute(
+                            builder: (_) =>
+                                CompanyProfileEditPage(initial: company),
+                          ),
+                        );
+                        if (ok == true && mounted) {
+                          await ref.read(companyProfileProvider.notifier).load();
+                        }
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _buildCompanyBody(
+                context,
+                companyState: companyState,
+                company: company,
+                ink: ink,
+                muted: muted,
+              ),
+            ],
           ),
         ),
       ],
-    );
-  }
-
-  Widget _identityBlock({
-    required BuildContext context,
-    required String profileName,
-    required String role,
-    required String shiftLabel,
-    required String email,
-    required String phone,
-    required Color textPrimary,
-    required Color textSecondary,
-    required VoidCallback onEdit,
-  }) {
-    return CRMCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AvatarWidget(name: profileName, size: 56),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      profileName,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
-                        color: textPrimary,
-                        height: 1.15,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      role,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      shiftLabel,
-                      style: TextStyle(fontSize: 13, color: textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-              TextButton(onPressed: onEdit, child: const Text('Edit')),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _kvRow('Email', email, textPrimary, textSecondary),
-          _kvRow('Phone', phone, textPrimary, textSecondary),
-        ],
-      ),
     );
   }
 
   Widget _buildCompanyBody(
     BuildContext context, {
     required CompanyProfileState companyState,
-    required dynamic company,
-    required Color textPrimary,
-    required Color textSecondary,
+    required CompanyProfile? company,
+    required Color ink,
+    required Color muted,
   }) {
     if (companyState.isLoading && company == null) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
+        padding: EdgeInsets.fromLTRB(0, 16, 8, 8),
         child: Center(child: CircularProgressIndicator()),
       );
     }
 
     if (companyState.error != null && company == null) {
-      return Text(
-        companyState.error!,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.error,
-          fontSize: 14,
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(0, 12, 8, 4),
+        child: Text(
+          companyState.error!,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.error,
+            fontSize: 14,
+          ),
         ),
       );
     }
 
     if (company == null) {
-      return Text(
-        'No company data loaded.',
-        style: TextStyle(color: textSecondary),
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(0, 12, 8, 4),
+        child: Text(
+          'No company data loaded.',
+          style: TextStyle(color: muted),
+        ),
       );
     }
 
+    final facts = <(String, String)>[
+      ('Name', _dash(company.name)),
+      ('Industry', _dash(company.industry)),
+      ('Location', _locationLine(company.city, company.country)),
+      ('Address', _dash(company.address)),
+      ('Website', _dash(company.website)),
+      ('Email', _dash(company.email)),
+      ('Phone', _dash(company.phone)),
+      ('Tax ID', _dash(company.taxId)),
+    ];
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _kvRow('Name', _dash(company.name), textPrimary, textSecondary),
-        _kvRow('Industry', _dash(company.industry), textPrimary, textSecondary),
-        _kvRow(
-          'Location',
-          _locationLine(company.city, company.country),
-          textPrimary,
-          textSecondary,
-        ),
-        _kvRow('Address', _dash(company.address), textPrimary, textSecondary),
-        _kvRow('Website', _dash(company.website), textPrimary, textSecondary),
-        _kvRow('Email', _dash(company.email), textPrimary, textSecondary),
-        _kvRow('Phone', _dash(company.phone), textPrimary, textSecondary),
-        _kvRow('Tax ID', _dash(company.taxId), textPrimary, textSecondary),
-        if ((company.description ?? '').trim().isNotEmpty)
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(top: 10),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppThemeColors.backgroundColor(context),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              company.description!,
-              style: TextStyle(
-                fontSize: 14,
-                color: textPrimary,
-                height: 1.35,
+        for (final fact in facts)
+          _FactRow(label: fact.$1, value: fact.$2, ink: ink, muted: muted),
+        if ((company.description ?? '').trim().isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppThemeColors.backgroundColor(context),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                company.description!.trim(),
+                style: TextStyle(fontSize: 14, height: 1.4, color: ink),
               ),
             ),
           ),
+        ],
       ],
     );
   }
+}
 
-  Widget _sectionCard({
-    required BuildContext context,
-    required String title,
-    required String subtitle,
-    required Widget child,
-    VoidCallback? onEdit,
-  }) {
-    final textPrimary = AppThemeColors.textPrimaryColor(context);
-    final textSecondary = AppThemeColors.textSecondaryColor(context);
+class _EditButton extends StatelessWidget {
+  const _EditButton({required this.tooltip, required this.onPressed});
 
-    return CRMCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      visualDensity: VisualDensity.compact,
+      icon: Icon(
+        Icons.edit_outlined,
+        size: 20,
+        color: ModuleCardFace.mark(ModuleKind.settings, dark),
+      ),
+    );
+  }
+}
+
+class _Mark extends StatelessWidget {
+  const _Mark({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final mark = ModuleCardFace.mark(ModuleKind.settings, dark);
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: mark.withValues(alpha: dark ? 0.18 : 0.12),
+      ),
+      child: Icon(icon, size: 18, color: mark),
+    );
+  }
+}
+
+class _ContactRow extends StatelessWidget {
+  const _ContactRow({required this.icon, required this.value});
+
+  final IconData icon;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = ModuleCardFace.title(dark);
+    final muted = ModuleCardFace.subtitle(dark);
+    final empty = value == '—';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(fontSize: 12, color: textSecondary),
-                    ),
-                  ],
-                ),
+          Icon(icon, size: 18, color: muted),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+                color: empty ? muted : ink,
               ),
-              if (onEdit != null)
-                TextButton(onPressed: onEdit, child: const Text('Edit')),
-            ],
+            ),
           ),
-          const SizedBox(height: 12),
-          child,
         ],
       ),
     );
   }
+}
 
-  Widget _kvRow(
-    String label,
-    String value,
-    Color textPrimary,
-    Color textSecondary,
-  ) {
+class _FactRow extends StatelessWidget {
+  const _FactRow({
+    required this.label,
+    required this.value,
+    required this.ink,
+    required this.muted,
+  });
+
+  final String label;
+  final String value;
+  final Color ink;
+  final Color muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final empty = value == '—';
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.fromLTRB(0, 8, 8, 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 92,
+            width: 84,
             child: Text(
               label,
               style: TextStyle(
-                color: textSecondary,
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
+                color: muted,
               ),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              textAlign: TextAlign.right,
               style: TextStyle(
-                color: textPrimary,
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
+                height: 1.3,
+                color: empty ? muted : ink,
               ),
             ),
           ),

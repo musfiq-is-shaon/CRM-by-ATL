@@ -502,7 +502,7 @@ class _TasksListPageState extends ConsumerState<TasksListPage>
                       borderColor: borderColor,
                       surfaceColor: surfaceColor,
                       onTap: () async {
-                        final date = await showDatePicker(
+                        final date = await showBlurDatePicker(
                           context: context,
                           initialDate: selectedStartDate ?? DateTime.now(),
                           firstDate: DateTime(2020),
@@ -527,7 +527,7 @@ class _TasksListPageState extends ConsumerState<TasksListPage>
                       borderColor: borderColor,
                       surfaceColor: surfaceColor,
                       onTap: () async {
-                        final date = await showDatePicker(
+                        final date = await showBlurDatePicker(
                           context: context,
                           initialDate: selectedEndDate ?? DateTime.now(),
                           firstDate: DateTime(2020),

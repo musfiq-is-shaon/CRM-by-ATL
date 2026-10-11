@@ -214,7 +214,7 @@ class _TypesTab extends ConsumerWidget {
 
   Future<void> _addType(BuildContext context, WidgetRef ref) async {
     final c = TextEditingController();
-    final ok = await showDialog<bool>(
+    final ok = await showBlurDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('New leave type'),
@@ -247,7 +247,7 @@ class _TypesTab extends ConsumerWidget {
     LeaveTypeOption t,
   ) async {
     final c = TextEditingController(text: t.name);
-    final ok = await showDialog<bool>(
+    final ok = await showBlurDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Rename leave type'),
@@ -354,7 +354,7 @@ class _WeekendsTab extends ConsumerWidget {
 
   Future<void> _addWeekend(BuildContext context, WidgetRef ref) async {
     int selected = 5;
-    final ok = await showDialog<bool>(
+    final ok = await showBlurDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setSt) => AlertDialog(
@@ -493,7 +493,7 @@ class _HolidaysTab extends ConsumerWidget {
     final nameC = TextEditingController();
     DateTime start = DateTime.now();
     DateTime end = DateTime.now();
-    final ok = await showDialog<bool>(
+    final ok = await showBlurDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setSt) => AlertDialog(
@@ -515,7 +515,7 @@ class _HolidaysTab extends ConsumerWidget {
                   title: const Text('Start'),
                   subtitle: Text(_fmt(start)),
                   onTap: () async {
-                    final d = await showDatePicker(
+                    final d = await showBlurDatePicker(
                       context: context,
                       initialDate: start,
                       firstDate: DateTime(2000),
@@ -528,7 +528,7 @@ class _HolidaysTab extends ConsumerWidget {
                   title: const Text('End'),
                   subtitle: Text(_fmt(end)),
                   onTap: () async {
-                    final d = await showDatePicker(
+                    final d = await showBlurDatePicker(
                       context: context,
                       initialDate: end,
                       firstDate: DateTime(2000),
@@ -565,7 +565,7 @@ class _HolidaysTab extends ConsumerWidget {
     final nameC = TextEditingController(text: h.name);
     DateTime start = h.startDate ?? DateTime.now();
     DateTime end = h.endDate ?? h.startDate ?? DateTime.now();
-    final ok = await showDialog<bool>(
+    final ok = await showBlurDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setSt) => AlertDialog(
@@ -587,7 +587,7 @@ class _HolidaysTab extends ConsumerWidget {
                   title: const Text('Start'),
                   subtitle: Text(_fmt(start)),
                   onTap: () async {
-                    final d = await showDatePicker(
+                    final d = await showBlurDatePicker(
                       context: context,
                       initialDate: start,
                       firstDate: DateTime(2000),
@@ -600,7 +600,7 @@ class _HolidaysTab extends ConsumerWidget {
                   title: const Text('End'),
                   subtitle: Text(_fmt(end)),
                   onTap: () async {
-                    final d = await showDatePicker(
+                    final d = await showBlurDatePicker(
                       context: context,
                       initialDate: end,
                       firstDate: DateTime(2000),

@@ -96,7 +96,7 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
 
   Future<void> _onReject() async {
     final controller = TextEditingController();
-    final submitted = await showDialog<bool>(
+    final submitted = await showBlurDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Reject leave'),
@@ -210,7 +210,7 @@ class _LeaveDetailPageState extends ConsumerState<LeaveDetailPage> {
         try {
           final bytes = UriData.parse(target).contentAsBytes();
           if (!mounted) return;
-          await showDialog<void>(
+          await showBlurDialog<void>(
             context: context,
             builder: (ctx) => Dialog(
               child: InteractiveViewer(

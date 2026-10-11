@@ -27,87 +27,72 @@ class ApprovalDetailPage extends ConsumerWidget {
     final acting = ref.watch(approvalsProvider).actingId == document.id;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final onHero = AppColors.onWash(Theme.of(context).brightness);
-    final number = shown.number.isNotEmpty ? shown.number : shown.id;
     final muted = ModuleCardFace.subtitle(dark);
+    final code = shown.codeLabel;
 
     return OpsModuleScaffold(
       atmosphere: ModuleKind.leave,
-      title: number,
-      subtitle: shown.kind.label,
+      title: shown.headline,
+      subtitle: code.isEmpty ? shown.kind.label : '${shown.kind.label} · $code',
       heroLeading: IconButton(
         tooltip: 'Back',
         icon: Icon(Icons.arrow_back, color: onHero),
         onPressed: () => Navigator.pop(context),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      body: Column(
         children: [
-          if (detail.isLoading)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: LinearProgressIndicator(minHeight: 2),
-            ),
-          _SummaryCard(document: shown),
-          if (shown.lines.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            _LineTable(document: shown),
-          ],
-          if ((shown.notes ?? '').trim().isNotEmpty ||
-              (shown.termsBody ?? '').trim().isNotEmpty) ...[
-            const SizedBox(height: 12),
-            _NotesBlock(document: shown),
-          ],
-          if (detail.hasError && shown.lines.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'Some details could not be loaded.',
-                style: uiTextStyle(fontSize: 12, color: muted),
-              ),
-            ),
-          const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (acting)
-                const Padding(
-                  padding: EdgeInsets.only(right: 8),
-                  child: SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              children: [
+                if (detail.isLoading)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: LinearProgressIndicator(minHeight: 2),
                   ),
-                ),
-              TextButton(
-                onPressed: acting
-                    ? null
-                    : () async {
-                        final done = await rejectApprovalDocument(
-                          context,
-                          ref,
-                          document,
-                        );
-                        if (done && context.mounted) Navigator.pop(context);
-                      },
-                style: TextButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.error,
-                ),
-                child: const Text('Reject'),
-              ),
-              TextButton(
-                onPressed: acting
-                    ? null
-                    : () async {
-                        final done = await approveApprovalDocument(
-                          context,
-                          ref,
-                          document,
-                        );
-                        if (done && context.mounted) Navigator.pop(context);
-                      },
-                child: const Text('Approve'),
-              ),
-            ],
+                _SummaryCard(document: shown),
+                if (shown.lines.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _LineList(document: shown),
+                ],
+                if ((shown.notes ?? '').trim().isNotEmpty ||
+                    (shown.termsBody ?? '').trim().isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _NotesBlock(document: shown),
+                ],
+                if (detail.hasError && shown.lines.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Some details could not be loaded.',
+                      style: uiTextStyle(fontSize: 12, color: muted),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          _DecisionBar(
+            acting: acting,
+            onReject: acting
+                ? null
+                : () async {
+                    final done = await rejectApprovalDocument(
+                      context,
+                      ref,
+                      document,
+                    );
+                    if (done && context.mounted) Navigator.pop(context);
+                  },
+            onApprove: acting
+                ? null
+                : () async {
+                    final done = await approveApprovalDocument(
+                      context,
+                      ref,
+                      document,
+                    );
+                    if (done && context.mounted) Navigator.pop(context);
+                  },
           ),
         ],
       ),
@@ -125,7 +110,6 @@ class _SummaryCard extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = ModuleCardFace.title(dark);
     final muted = ModuleCardFace.subtitle(dark);
-    final party = (document.party ?? '').trim();
     final rows = _summaryRows(document);
 
     return CRMCard(
@@ -151,23 +135,9 @@ class _SummaryCard extends StatelessWidget {
                 ),
             ],
           ),
-          if (party.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              party,
-              style: uiTextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: ink,
-              ),
-            ),
-          ],
           if (rows.isNotEmpty) ...[
             const SizedBox(height: 10),
-            for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) const SizedBox(height: 6),
-              _FactRow(label: rows[i].$1, value: rows[i].$2, ink: ink, muted: muted),
-            ],
+            _FactGrid(rows: rows, ink: ink, muted: muted),
           ],
         ],
       ),
@@ -188,6 +158,10 @@ List<(String, String)> _summaryRows(ApprovalDocument document) {
       ('Terms', document.terms!.trim()),
     if ((document.salesperson ?? '').trim().isNotEmpty)
       (personLabel, document.salesperson!.trim()),
+    if ((document.version ?? '').trim().isNotEmpty)
+      ('Version', document.version!.trim()),
+    if ((document.currency ?? '').trim().isNotEmpty)
+      ('Currency', document.currency!.trim()),
     if (prospect.isNotEmpty && prospect != party) ('Prospect', prospect),
     if ((document.subject ?? '').trim().isNotEmpty)
       ('Subject', document.subject!.trim()),
@@ -197,8 +171,79 @@ List<(String, String)> _summaryRows(ApprovalDocument document) {
   ];
 }
 
-class _FactRow extends StatelessWidget {
-  const _FactRow({
+class _FactGrid extends StatelessWidget {
+  const _FactGrid({
+    required this.rows,
+    required this.ink,
+    required this.muted,
+  });
+
+  final List<(String, String)> rows;
+  final Color ink;
+  final Color muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final shorts = <(String, String)>[];
+    final longs = <(String, String)>[];
+    for (final row in rows) {
+      if (_spansRow(row.$1, row.$2)) {
+        longs.add(row);
+      } else {
+        shorts.add(row);
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < shorts.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _FactCell(
+                  label: shorts[i].$1,
+                  value: shorts[i].$2,
+                  ink: ink,
+                  muted: muted,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: i + 1 < shorts.length
+                    ? _FactCell(
+                        label: shorts[i + 1].$1,
+                        value: shorts[i + 1].$2,
+                        ink: ink,
+                        muted: muted,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ],
+        for (final row in longs) ...[
+          const SizedBox(height: 8),
+          _FactCell(label: row.$1, value: row.$2, ink: ink, muted: muted),
+        ],
+      ],
+    );
+  }
+}
+
+bool _spansRow(String label, String value) {
+  final key = label.toLowerCase();
+  if (key.contains('address') ||
+      key.contains('subject') ||
+      key.contains('note')) {
+    return true;
+  }
+  return value.contains('\n') || value.trim().length > 28;
+}
+
+class _FactCell extends StatelessWidget {
+  const _FactCell({
     required this.label,
     required this.value,
     required this.ink,
@@ -212,20 +257,24 @@ class _FactRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final shown = _emptyAsNone(value);
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: 96,
-          child: Text(label, style: uiTextStyle(fontSize: 12, color: muted)),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: uiTextStyle(fontSize: 11, color: muted),
         ),
-        Expanded(
-          child: Text(
-            _emptyAsNone(value),
-            style: uiTextStyle(
-              fontSize: 13,
-              color: _emptyAsNone(value) == 'None' ? _noneInk(context) : ink,
-            ),
+        const SizedBox(height: 2),
+        Text(
+          shown,
+          softWrap: true,
+          style: uiTextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: shown == 'None' ? _noneInk(context) : ink,
           ),
         ),
       ],
@@ -233,22 +282,12 @@ class _FactRow extends StatelessWidget {
   }
 }
 
-class _LineColumn {
-  const _LineColumn({
-    required this.label,
-    required this.width,
-    required this.numeric,
-    required this.cell,
-  });
+const _indexCol = 18.0;
+const _qtyCol = 48.0;
+const _amountCol = 96.0;
 
-  final String label;
-  final double width;
-  final bool numeric;
-  final String Function(ApprovalLine line, int index) cell;
-}
-
-class _LineTable extends StatelessWidget {
-  const _LineTable({required this.document});
+class _LineList extends StatelessWidget {
+  const _LineList({required this.document});
 
   final ApprovalDocument document;
 
@@ -260,142 +299,76 @@ class _LineTable extends StatelessWidget {
     final lineColor = dark
         ? Colors.white.withValues(alpha: 0.08)
         : const Color(0xFFE7E0D6);
-    final headerFill = dark
-        ? Colors.white.withValues(alpha: 0.05)
-        : const Color(0xFFF6F1E8);
-    final columns = _columns(document);
     final lines = document.lines;
-
     final totals = _totalRows(document);
+    final quote = document.kind == ApprovalKind.quote;
+    final showQty = lines.any((line) => (line.qty ?? '').trim().isNotEmpty);
+    final showAmount =
+        lines.any((line) => (line.amount ?? '').trim().isNotEmpty) ||
+        totals.isNotEmpty;
 
     return CRMCard(
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Table(
-            border: TableBorder(
-              horizontalInside: BorderSide(color: lineColor),
-              bottom: BorderSide(color: lineColor),
+          _LineHeader(
+            showQty: showQty,
+            showAmount: showAmount,
+            muted: muted,
+          ),
+          Divider(height: 12, thickness: 1, color: lineColor),
+          for (var i = 0; i < lines.length; i++) ...[
+            if (i > 0) Divider(height: 12, thickness: 1, color: lineColor),
+            _LineRow(
+              index: i + 1,
+              line: lines[i],
+              quote: quote,
+              showQty: showQty,
+              showAmount: showAmount,
+              ink: ink,
+              muted: muted,
             ),
-            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-            columnWidths: {
-              for (var i = 0; i < columns.length; i++)
-                i: FlexColumnWidth(columns[i].width),
-            },
-            children: [
-              TableRow(
-                decoration: BoxDecoration(color: headerFill),
-                children: [
-                  for (final column in columns)
-                    _cell(
-                      context,
-                      column.label,
-                      numeric: column.numeric,
-                      style: uiTextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: muted,
+          ],
+          if (totals.isNotEmpty) ...[
+            Divider(height: 12, thickness: 1, color: lineColor),
+            for (final row in totals)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        row.$1,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: uiTextStyle(
+                          fontSize: 12,
+                          fontWeight:
+                              row.$3 ? FontWeight.w600 : FontWeight.w500,
+                          color: row.$3 ? ink : muted,
+                        ),
                       ),
                     ),
-                ],
-              ),
-              for (var i = 0; i < lines.length; i++)
-                TableRow(
-                  children: [
-                    for (final column in columns)
-                      _cell(
-                        context,
-                        column.cell(lines[i], i + 1),
-                        numeric: column.numeric,
-                        style: uiTextStyle(fontSize: 12, color: ink),
-                        note: column.label == 'Item' ||
-                                column.label == 'Details'
-                            ? lines[i].note
-                            : null,
-                        noteColor: muted,
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: _amountCol,
+                      child: Text(
+                        row.$2,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: uiTextStyle(
+                          fontSize: row.$3 ? 13 : 12,
+                          fontWeight: FontWeight.w600,
+                          color: ink,
+                        ),
                       ),
+                    ),
                   ],
                 ),
-            ],
-          ),
-          if (totals.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-              child: Column(
-                children: [
-                  for (final row in totals)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        children: [
-                          const Spacer(),
-                          SizedBox(
-                            width: 88,
-                            child: Text(
-                              row.$1,
-                              style: uiTextStyle(
-                                fontSize: 12,
-                                fontWeight: row.$3
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                                color: row.$3 ? ink : muted,
-                              ),
-                            ),
-                          ),
-                          SizedBox(
-                            width: 110,
-                            child: Text(
-                              row.$2,
-                              textAlign: TextAlign.right,
-                              style: uiTextStyle(
-                                fontSize: row.$3 ? 14 : 13,
-                                fontWeight: row.$3
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                                color: ink,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
               ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _cell(
-    BuildContext context,
-    String text, {
-    required bool numeric,
-    required TextStyle? style,
-    String? note,
-    Color? noteColor,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-      child: Column(
-        crossAxisAlignment:
-            numeric ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-        children: [
-          Text(
-            _emptyAsNone(text),
-            softWrap: true,
-            textAlign: numeric ? TextAlign.right : TextAlign.left,
-            style: _emptyAsNone(text) == 'None'
-                ? style?.copyWith(color: _noneInk(context))
-                : style,
-          ),
-          if ((note ?? '').trim().isNotEmpty) ...[
-            const SizedBox(height: 2),
-            Text(
-              note!.trim(),
-              style: uiTextStyle(fontSize: 11, color: noteColor, height: 1.3),
-            ),
           ],
         ],
       ),
@@ -403,84 +376,238 @@ class _LineTable extends StatelessWidget {
   }
 }
 
-List<_LineColumn> _columns(ApprovalDocument document) {
-  final lines = document.lines;
-  final quote = document.kind == ApprovalKind.quote;
-  final purchase = document.kind == ApprovalKind.purchaseOrder;
-  bool any(String? Function(ApprovalLine line) pick) {
-    return lines.any((line) => (pick(line) ?? '').trim().isNotEmpty);
+class _LineHeader extends StatelessWidget {
+  const _LineHeader({
+    required this.showQty,
+    required this.showAmount,
+    required this.muted,
+  });
+
+  final bool showQty;
+  final bool showAmount;
+  final Color muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = uiTextStyle(
+      fontSize: 10,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.4,
+      color: muted,
+    );
+    return Row(
+      children: [
+        const SizedBox(width: _indexCol),
+        Expanded(child: Text('Item', maxLines: 1, style: style)),
+        if (showQty)
+          SizedBox(
+            width: _qtyCol,
+            child: Text(
+              'Qty',
+              maxLines: 1,
+              textAlign: TextAlign.right,
+              style: style,
+            ),
+          ),
+        if (showAmount)
+          SizedBox(
+            width: _amountCol,
+            child: Text(
+              'Amount',
+              maxLines: 1,
+              textAlign: TextAlign.right,
+              style: style,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _LineRow extends StatelessWidget {
+  const _LineRow({
+    required this.index,
+    required this.line,
+    required this.quote,
+    required this.showQty,
+    required this.showAmount,
+    required this.ink,
+    required this.muted,
+  });
+
+  final int index;
+  final ApprovalLine line;
+  final bool quote;
+  final bool showQty;
+  final bool showAmount;
+  final Color ink;
+  final Color muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = line.title.trim().isEmpty ? 'None' : line.title.trim();
+    final qty = (line.qty ?? '').trim();
+    final amount = (line.amount ?? '').trim();
+    final who = [
+      if ((line.vendor ?? '').trim().isNotEmpty) line.vendor!.trim(),
+      if ((line.account ?? '').trim().isNotEmpty) line.account!.trim(),
+    ].join(' · ');
+    final facts = _lineFacts(line, quote);
+    final extra = (line.extra ?? '').trim();
+    final note = (line.note ?? '').trim();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            SizedBox(
+              width: _indexCol,
+              child: Text(
+                '$index',
+                maxLines: 1,
+                style: uiTextStyle(fontSize: 11, color: muted),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: uiTextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: title == 'None' ? _noneInk(context) : ink,
+                ),
+              ),
+            ),
+            if (showQty)
+              SizedBox(
+                width: _qtyCol,
+                child: Text(
+                  qty,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: uiTextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: ink,
+                  ),
+                ),
+              ),
+            if (showAmount)
+              SizedBox(
+                width: _amountCol,
+                child: Text(
+                  amount,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: uiTextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: ink,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (facts.isNotEmpty) _Subline(text: facts, muted: muted),
+        if (who.isNotEmpty) _Subline(text: who, muted: muted),
+        if (extra.isNotEmpty) _Subline(text: extra, muted: muted),
+        if (note.isNotEmpty) _Subline(text: note, muted: muted),
+      ],
+    );
+  }
+}
+
+class _Subline extends StatelessWidget {
+  const _Subline({required this.text, required this.muted});
+
+  final String text;
+  final Color muted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: _indexCol, top: 2),
+      child: Text(
+        text,
+        softWrap: true,
+        style: uiTextStyle(fontSize: 11, color: muted, height: 1.35),
+      ),
+    );
+  }
+}
+
+String _lineFacts(ApprovalLine line, bool quote) {
+  String? text(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    return trimmed;
   }
 
   return [
-    _LineColumn(
-      label: '#',
-      width: 36,
-      numeric: true,
-      cell: (_, index) => '$index',
-    ),
-    if (any((line) => line.vendor))
-      _LineColumn(
-        label: 'Vendor',
-        width: 128,
-        numeric: false,
-        cell: (line, _) => line.vendor ?? '',
+    if (text(line.buying) != null) 'Buy ${text(line.buying)}',
+    if (text(line.rate) != null)
+      '${quote ? 'Sell' : 'Rate'} ${text(line.rate)}',
+    if (text(line.vat) != null) 'VAT ${text(line.vat)}',
+    if (text(line.gp) != null) 'GP ${text(line.gp)}',
+  ].join(' · ');
+}
+
+class _DecisionBar extends StatelessWidget {
+  const _DecisionBar({
+    required this.acting,
+    required this.onReject,
+    required this.onApprove,
+  });
+
+  final bool acting;
+  final VoidCallback? onReject;
+  final VoidCallback? onApprove;
+
+  @override
+  Widget build(BuildContext context) {
+    final error = Theme.of(context).colorScheme.error;
+    final bottom = MediaQuery.viewPaddingOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 4, 16, bottom > 0 ? bottom : 8),
+      child: Row(
+        children: [
+          if (acting) ...[
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: OutlinedButton(
+              onPressed: onReject,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: error,
+                visualDensity: VisualDensity.compact,
+              ),
+              child: const Text('Reject'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton(
+              onPressed: onApprove,
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+              child: const Text('Approve'),
+            ),
+          ),
+        ],
       ),
-    _LineColumn(
-      label: purchase ? 'Details' : 'Item',
-      width: 156,
-      numeric: false,
-      cell: (line, _) => line.title,
-    ),
-    if (any((line) => line.account))
-      _LineColumn(
-        label: 'Account',
-        width: 148,
-        numeric: false,
-        cell: (line, _) => line.account ?? '',
-      ),
-    if (any((line) => line.qty))
-      _LineColumn(
-        label: 'Qty',
-        width: 56,
-        numeric: true,
-        cell: (line, _) => line.qty ?? '',
-      ),
-    if (any((line) => line.buying))
-      _LineColumn(
-        label: 'Buying',
-        width: 88,
-        numeric: true,
-        cell: (line, _) => line.buying ?? '',
-      ),
-    if (any((line) => line.rate))
-      _LineColumn(
-        label: quote ? 'Selling' : 'Rate',
-        width: 88,
-        numeric: true,
-        cell: (line, _) => line.rate ?? '',
-      ),
-    if (any((line) => line.vat))
-      _LineColumn(
-        label: 'VAT',
-        width: 52,
-        numeric: true,
-        cell: (line, _) => line.vat ?? '',
-      ),
-    if (any((line) => line.gp))
-      _LineColumn(
-        label: 'GP',
-        width: 80,
-        numeric: true,
-        cell: (line, _) => line.gp ?? '',
-      ),
-    if (any((line) => line.amount))
-      _LineColumn(
-        label: 'Amount',
-        width: 96,
-        numeric: true,
-        cell: (line, _) => line.amount ?? '',
-      ),
-  ];
+    );
+  }
 }
 
 class _NotesBlock extends StatelessWidget {

@@ -13,7 +13,7 @@ Future<bool> approveApprovalDocument(
   final ok = await showOpsConfirmDialog(
     context: context,
     title: 'Approve this document?',
-    message: document.number.isNotEmpty ? document.number : document.id,
+    message: document.headline,
     confirmLabel: 'Approve',
   );
   if (ok != true || !context.mounted) return false;
@@ -38,7 +38,7 @@ Future<bool> rejectApprovalDocument(
   final ok = await showOpsConfirmDialog(
     context: context,
     title: 'Reject this document?',
-    message: document.number.isNotEmpty ? document.number : document.id,
+    message: document.headline,
     confirmLabel: 'Reject',
     isDestructive: true,
   );

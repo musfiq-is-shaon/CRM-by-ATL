@@ -161,10 +161,10 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              (authState.user?.name.isNotEmpty ?? false)
-                                  ? 'Hi, ${authState.user!.name.split(' ').first}!'
+                              (authState.user?.name.trim().isNotEmpty ?? false)
+                                  ? 'Hi, ${authState.user!.name.trim()}!'
                                   : 'Hi!',
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: onHero,
@@ -597,12 +597,16 @@ class _DashboardQuickActions extends StatelessWidget {
     final actions = <_QuickActionData>[
       if (canTasks)
         _QuickActionData(
-          label: 'Add task',
+          label: 'Tasks',
           icon: Icons.task_alt_rounded,
-          onTap: () => showOpsFormSheet(
-            context: context,
-            builder: (_) => const TaskFormPage(),
-          ),
+          onTap: () {
+            Navigator.push(
+              context,
+              AppPageRoute(
+                builder: (context) => const TasksListPage(),
+              ),
+            );
+          },
         ),
       if (canSales)
         _QuickActionData(
@@ -690,16 +694,22 @@ class _QuickActionButton extends StatelessWidget {
             child: Icon(data.icon, color: accent, size: 22),
           ),
           const SizedBox(height: 10),
-          Text(
-            data.label,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: DashboardCardTone.title(dark),
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              height: 1.15,
+          SizedBox(
+            height: 16,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                data.label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  color: DashboardCardTone.title(dark),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  height: 1.15,
+                ),
+              ),
             ),
           ),
         ],

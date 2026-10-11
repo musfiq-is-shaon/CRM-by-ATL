@@ -32,6 +32,7 @@ class ApprovalLine {
     this.vat,
     this.amount,
     this.gp,
+    this.extra,
   });
 
   final String title;
@@ -45,6 +46,7 @@ class ApprovalLine {
   final String? vat;
   final String? amount;
   final String? gp;
+  final String? extra;
 }
 
 class ApprovalDocument {
@@ -124,6 +126,22 @@ class ApprovalDocument {
     final number = num.tryParse(raw.replaceAll(',', ''));
     if (number == null) return raw;
     return '${_currencyMark(currency)}${_formatAmount(number)}';
+  }
+
+  /// Company or customer. The document code is only used when neither is known.
+  String get headline {
+    final name = party?.trim() ?? '';
+    if (name.isNotEmpty) return name;
+    final code = number.trim();
+    if (code.isNotEmpty) return code;
+    return id;
+  }
+
+  /// Document code, hidden when it is already the [headline].
+  String get codeLabel {
+    final code = number.trim().isNotEmpty ? number.trim() : id.trim();
+    if (code.isEmpty || code == headline) return '';
+    return code;
   }
 
   String? get totalCodeLabel {
@@ -383,26 +401,51 @@ String _firstString(Map<String, dynamic> json, List<String> keys) {
 }
 
 String? _party(Map<String, dynamic> json) {
+  final name = _partyName(json);
+  if (name != null) return name;
+  final sale = json['sale'];
+  if (sale is Map) {
+    final fromSale = _partyName(Map<String, dynamic>.from(sale));
+    if (fromSale != null) return fromSale;
+  }
+  final prospect = _prospect(json);
+  if (_isPartyName(prospect) && !_looksLikeDocCode(prospect!)) return prospect;
+  return null;
+}
+
+String? _partyName(Map<String, dynamic> json) {
   final direct = _firstString(json, const [
     'companyName',
+    'company_name',
     'customerName',
+    'customer_name',
     'vendorName',
+    'vendor_name',
     'clientName',
+    'client_name',
     'partyName',
-    'prospect',
+    'party_name',
   ]);
-  if (direct.isNotEmpty) return direct;
-  for (final key in const ['company', 'customer', 'vendor', 'client']) {
-    final nested = json[key];
-    if (nested is Map) {
-      final name = _firstString(
-        Map<String, dynamic>.from(nested),
-        const ['name', 'companyName', 'displayName'],
-      );
-      if (name.isNotEmpty) return name;
-    }
+  if (_isPartyName(direct)) return direct;
+  for (final key in const ['company', 'customer', 'vendor', 'client', 'party']) {
+    final name = _nestedName(json[key]);
+    if (_isPartyName(name)) return name;
   }
   return null;
+}
+
+bool _isPartyName(String? value) {
+  final text = value?.trim() ?? '';
+  if (text.isEmpty || text == 'null') return false;
+  if (RegExp(r'^\d+$').hasMatch(text)) return false;
+  if (RegExp(r'^[0-9a-fA-F]{16,}$').hasMatch(text)) return false;
+  if (RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F-]{13,}$').hasMatch(text)) return false;
+  if (_looksLikeDocCode(text)) return false;
+  return true;
+}
+
+bool _looksLikeDocCode(String text) {
+  return RegExp(r'^[A-Za-z]{1,8}[-_/]\d').hasMatch(text.trim());
 }
 
 String? _amount(Map<String, dynamic> json) {
@@ -603,6 +646,7 @@ List<ApprovalLine> _lines(Map<String, dynamic> json, String? currency) {
       item['totalGp'] ?? item['totalGP'] ?? item['unitGp'] ?? item['profitPerUnit'],
       currency,
     );
+    final extra = _lineExtra(item);
     final meta = _lineMeta(item);
     if (title == null &&
         note == null &&
@@ -624,6 +668,7 @@ List<ApprovalLine> _lines(Map<String, dynamic> json, String? currency) {
         vat: vat,
         amount: amount,
         gp: gp,
+        extra: extra,
       ),
     );
   }
@@ -655,35 +700,128 @@ List<ApprovalFact> _facts(Map<String, dynamic> json, ApprovalKind kind) {
   final facts = <ApprovalFact>[];
   void add(String label, String? value) {
     var text = value?.trim() ?? '';
-    if (text.isEmpty) return;
+    if (text.isEmpty || text == 'None') return;
     if (kind == ApprovalKind.quote && _isSystemApprovalStatus(text)) {
       text = 'Pending approval';
     }
     if (facts.any((fact) => fact.label == label && fact.value == text)) return;
-    if (facts.length >= 16) return;
     facts.add(ApprovalFact(label: label, value: text));
+  }
+
+  void absorb(String label, dynamic value) {
+    if (value == null || _isEmptyField(value)) return;
+    if (value is Map) {
+      final map = Map<String, dynamic>.from(value);
+      final bits = <String>[];
+      final nested = <MapEntry<String, dynamic>>[];
+      for (final entry in map.entries) {
+        if (_skipFact(entry.key) || entry.value == null) continue;
+        if (entry.value is Map || entry.value is List) {
+          nested.add(MapEntry(entry.key, entry.value));
+          continue;
+        }
+        final bit = _factValue(entry.key, entry.value);
+        if (bit == null || bit == 'None') continue;
+        bits.add('${_humanKey(entry.key)}: $bit');
+      }
+      if (bits.isNotEmpty) {
+        add(label, bits.join('\n'));
+      } else {
+        add(label, _person(map));
+      }
+      for (final entry in nested) {
+        absorb('$label ${_humanKey(entry.key)}', entry.value);
+      }
+      return;
+    }
+    if (value is List) {
+      final scalars = <String>[];
+      var index = 1;
+      for (final entry in value) {
+        if (entry is Map || entry is List) {
+          absorb(value.length == 1 ? label : '$label $index', entry);
+          index++;
+          continue;
+        }
+        final bit = _factValue(label, entry);
+        if (bit != null && bit != 'None') scalars.add(bit);
+      }
+      if (scalars.isNotEmpty) add(label, scalars.join(', '));
+      return;
+    }
+    add(label, _factValue(label, value));
   }
 
   final sale = json['sale'];
   if (sale is Map) {
-    add('Deal', _plain(sale['prospect']));
+    final map = Map<String, dynamic>.from(sale);
+    add('Deal', _plain(map['prospect'] ?? map['title'] ?? map['name']));
+    absorb('Deal details', map);
   }
   add('Created by', _person(json['createdByUser'] ?? json['createdBy']));
   add('Approved by', _person(json['approvedByUser'] ?? json['approvedBy']));
 
-  const preferred = {
-    'reference': 'Reference',
-  };
-  for (final entry in preferred.entries) {
-    add(entry.value, _factValue(entry.key, json[entry.key]));
-  }
-
   for (final entry in json.entries) {
-    final key = entry.key;
-    if (_skipFact(key) || preferred.containsKey(key)) continue;
-    add(_humanKey(key), _factValue(key, entry.value));
+    if (_skipFact(entry.key) || entry.key == 'sale') continue;
+    absorb(_humanKey(entry.key), entry.value);
   }
   return facts;
+}
+
+String? _lineExtra(Map<String, dynamic> item) {
+  const used = {
+    'item',
+    'product',
+    'description',
+    'particular',
+    'name',
+    'itemName',
+    'title',
+    'productName',
+    'lineNote',
+    'note',
+    'remarks',
+    'vendor',
+    'vendorName',
+    'supplier',
+    'supplierName',
+    'account',
+    'accountName',
+    'expenseAccount',
+    'quantity',
+    'qty',
+    'unit',
+    'uom',
+    'unitBuyingPrice',
+    'unitBuying',
+    'buyingPrice',
+    'unitSellingPrice',
+    'unitSelling',
+    'unitPrice',
+    'rate',
+    'price',
+    'vatPercent',
+    'vat',
+    'taxPercent',
+    'lineTotal',
+    'totalSelling',
+    'amount',
+    'total',
+    'lineAmount',
+    'totalGp',
+    'totalGP',
+    'unitGp',
+    'profitPerUnit',
+  };
+  final parts = <String>[];
+  for (final entry in item.entries) {
+    if (used.contains(entry.key) || _skipFact(entry.key)) continue;
+    final text = _factValue(entry.key, entry.value);
+    if (text == null || text == 'None') continue;
+    parts.add('${_humanKey(entry.key)}: $text');
+  }
+  if (parts.isEmpty) return null;
+  return parts.join('\n');
 }
 
 bool _skipFact(String key) {
@@ -706,7 +844,6 @@ bool _skipFact(String key) {
     'notesOverall',
     'remarks',
     'internalNote',
-    'description',
     'password',
     'token',
     'createdAt',
@@ -794,8 +931,16 @@ bool _skipFact(String key) {
 }
 
 String? _factValue(String key, dynamic value) {
-  if (_isEmptyField(value)) return 'None';
+  if (value == null || _isEmptyField(value)) return null;
   if (value is Map) return _person(value);
+  if (value is List) {
+    final parts = value
+        .map((entry) => _factValue(key, entry))
+        .whereType<String>()
+        .toList();
+    if (parts.isEmpty) return null;
+    return parts.join(', ');
+  }
   if (value is bool) return value ? 'Yes' : 'No';
   if (key.toLowerCase().contains('percent') && value is num) {
     final shown =
@@ -807,11 +952,20 @@ String? _factValue(String key, dynamic value) {
     if (value == value.roundToDouble()) return value.toInt().toString();
     return value.toString();
   }
-  final text = _plain(value);
+  var text = _plain(value);
   if (text == null) return null;
-  if (text.length > 160) return null;
+  if (text.contains('<')) {
+    text = text
+        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'<[^>]+>'), '')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .trim();
+    if (text.isEmpty) return null;
+  }
   final parsed = DateTime.tryParse(text);
-  if (parsed != null && text.contains('-') && text.length >= 8) {
+  if (parsed != null && text.contains('-') && text.length >= 8 && text.length <= 40) {
     return _formatDay(parsed);
   }
   return text;

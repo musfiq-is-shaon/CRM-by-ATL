@@ -68,13 +68,13 @@ class OpsFormScaffold extends StatelessWidget {
     final onHero = dark ? Colors.white : AppColors.textPrimary;
     final kind = atmosphere ?? ModuleKind.utility;
     final bar = ModuleCardFace.face(kind, dark);
+    final sheet = OpsFormSheetScope.isSheet(context);
     final fieldFill = ModuleCardFace.fieldFill(kind, dark);
     final fieldInk = ModuleCardFace.title(dark);
     final fieldMuted = ModuleCardFace.subtitle(dark);
     final fieldEdge = ModuleCardFace.edge(kind, dark);
     final fieldMark = ModuleCardFace.mark(kind, dark);
 
-    final sheet = OpsFormSheetScope.isSheet(context);
     final theme = Theme.of(context).copyWith(
       colorScheme: Theme.of(context).colorScheme.copyWith(
         primary: fieldMark,
@@ -245,7 +245,7 @@ class OpsFormScaffold extends StatelessWidget {
     );
 
     Widget? leading = heroLeading;
-    if (leading == null && showBack && Navigator.of(context).canPop()) {
+    if (leading == null && showBack && opsPageWasPushed(context)) {
       leading = IconButton(
         tooltip: 'Back',
         icon: Icon(Icons.arrow_back_rounded, color: onHero),

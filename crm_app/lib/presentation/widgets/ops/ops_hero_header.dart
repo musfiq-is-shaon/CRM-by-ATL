@@ -12,6 +12,7 @@ class OpsHeroHeader extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.titleBeside,
+    this.titleUnder,
     this.blockColor,
     this.atmosphere,
     this.leading,
@@ -27,6 +28,9 @@ class OpsHeroHeader extends StatelessWidget {
 
   /// Sits on the same line as [title], after the words.
   final Widget? titleBeside;
+
+  /// Sits on the next line, directly under [title].
+  final Widget? titleUnder;
 
   /// Kept for existing call sites. The masthead no longer fills with this color.
   final Color? blockColor;
@@ -45,6 +49,7 @@ class OpsHeroHeader extends StatelessWidget {
       title: title,
       subtitle: subtitle,
       titleBeside: titleBeside,
+      titleUnder: titleUnder,
       leading: leading,
       trailing: trailing,
       bottom: bottom,
@@ -58,6 +63,7 @@ class _HeroFrame extends StatefulWidget {
     required this.title,
     required this.subtitle,
     required this.titleBeside,
+    required this.titleUnder,
     required this.leading,
     required this.trailing,
     required this.bottom,
@@ -67,6 +73,7 @@ class _HeroFrame extends StatefulWidget {
   final String title;
   final String? subtitle;
   final Widget? titleBeside;
+  final Widget? titleUnder;
   final Widget? leading;
   final Widget? trailing;
   final Widget? bottom;
@@ -125,6 +132,7 @@ class _HeroFrameState extends State<_HeroFrame> {
                                 fontSize: 28,
                                 fontWeight: FontWeight.w600,
                                 letterSpacing: -0.4,
+                                height: widget.titleUnder != null ? 1 : null,
                               ),
                             ),
                             if (widget.titleBeside != null)
@@ -136,6 +144,7 @@ class _HeroFrameState extends State<_HeroFrame> {
                               ),
                           ],
                         ),
+                        if (widget.titleUnder != null) widget.titleUnder!,
                         if (widget.subtitle != null &&
                             widget.subtitle!.isNotEmpty) ...[
                           const SizedBox(height: 4),

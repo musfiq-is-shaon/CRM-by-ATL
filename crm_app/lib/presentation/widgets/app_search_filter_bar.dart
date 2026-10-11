@@ -52,6 +52,7 @@ class AppSearchFilterBar extends StatefulWidget {
     this.focusNode,
     this.onFilterTap,
     this.activeFilterCount = 0,
+    this.searchUnderFilter = false,
     this.padding = AppThemeColors.searchFilterBarPadding,
   });
 
@@ -62,6 +63,9 @@ class AppSearchFilterBar extends StatefulWidget {
   final VoidCallback onClear;
   final VoidCallback? onFilterTap;
   final int activeFilterCount;
+
+  /// Filter on top, search beneath, so the heading row keeps the extra width.
+  final bool searchUnderFilter;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -131,6 +135,7 @@ class _AppSearchFilterBarState extends State<AppSearchFilterBar> {
       open: _open,
       hasQuery: widget.controller.text.trim().isNotEmpty,
       activeFilterCount: widget.activeFilterCount,
+      searchUnderFilter: widget.searchUnderFilter,
       onSearch: _toggle,
       onFilter: widget.onFilterTap,
     );
@@ -169,6 +174,7 @@ class _ToolRow extends StatelessWidget {
     required this.open,
     required this.hasQuery,
     required this.activeFilterCount,
+    required this.searchUnderFilter,
     required this.onSearch,
     required this.onFilter,
   });
@@ -176,6 +182,7 @@ class _ToolRow extends StatelessWidget {
   final bool open;
   final bool hasQuery;
   final int activeFilterCount;
+  final bool searchUnderFilter;
   final VoidCallback onSearch;
   final VoidCallback? onFilter;
 
@@ -183,27 +190,43 @@ class _ToolRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final fg = dark ? Colors.white : AppColors.textPrimary;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _HeadingIconButton(
-          tooltip: open ? 'Close search' : 'Search',
-          icon: Icons.search_rounded,
-          color: fg,
-          marked: open || hasQuery,
-          onPressed: onSearch,
-        ),
-        if (onFilter != null) ...[
-          const SizedBox(width: 2),
-          _HeadingIconButton(
+    final compact = searchUnderFilter && onFilter != null;
+    final search = _HeadingIconButton(
+      tooltip: open ? 'Close search' : 'Search',
+      icon: Icons.search_rounded,
+      color: fg,
+      marked: open || hasQuery,
+      compact: compact,
+      onPressed: onSearch,
+    );
+    final filter = onFilter == null
+        ? null
+        : _HeadingIconButton(
             tooltip: activeFilterCount > 0
                 ? 'Filters, $activeFilterCount active'
                 : 'Filters',
             icon: Icons.tune_rounded,
             color: fg,
             count: activeFilterCount,
+            compact: compact,
             onPressed: onFilter!,
-          ),
+          );
+    if (searchUnderFilter && filter != null) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          filter,
+          search,
+        ],
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        search,
+        if (filter != null) ...[
+          const SizedBox(width: 2),
+          filter,
         ],
       ],
     );
@@ -217,6 +240,7 @@ class _HeadingIconButton extends StatelessWidget {
     required this.color,
     required this.onPressed,
     this.marked = false,
+    this.compact = false,
     this.count = 0,
   });
 
@@ -225,18 +249,23 @@ class _HeadingIconButton extends StatelessWidget {
   final Color color;
   final VoidCallback onPressed;
   final bool marked;
+  final bool compact;
   final int count;
 
   @override
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: tooltip,
-      visualDensity: VisualDensity.compact,
+      visualDensity: compact ? VisualDensity.standard : VisualDensity.compact,
+      padding: compact ? EdgeInsets.zero : null,
+      constraints: compact
+          ? const BoxConstraints.tightFor(width: 32, height: 28)
+          : null,
       onPressed: onPressed,
       icon: Stack(
         clipBehavior: Clip.none,
         children: [
-          Icon(icon, color: color, size: 22),
+          Icon(icon, color: color, size: compact ? 18 : 22),
           if (count > 0)
             Positioned(
               right: -6,
@@ -268,6 +297,10 @@ class _HeadingIconButton extends StatelessWidget {
         backgroundColor:
             marked ? color.withValues(alpha: 0.12) : Colors.transparent,
         foregroundColor: color,
+        tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
+        minimumSize: compact ? const Size(32, 28) : null,
+        fixedSize: compact ? const Size(32, 28) : null,
+        padding: compact ? EdgeInsets.zero : null,
       ),
     );
   }

@@ -179,14 +179,12 @@ class _ApprovalCard extends ConsumerWidget {
     final title = ModuleCardFace.title(dark);
     final subtitle = ModuleCardFace.subtitle(dark);
     final acting = ref.watch(approvalsProvider).actingId == document.id;
-    final number = document.number.isNotEmpty ? document.number : document.id;
     final amountText = document.amount == null || document.amount!.trim().isEmpty
         ? null
         : '${AppConstants.currencySymbol} ${document.amount}';
-    final party = document.party?.trim() ?? '';
     final date = document.dateLabel?.trim() ?? '';
     final meta = [
-      if (party.isNotEmpty) party,
+      if (document.codeLabel.isNotEmpty) document.codeLabel,
       if (date.isNotEmpty) date,
     ].join(' · ');
 
@@ -209,7 +207,7 @@ class _ApprovalCard extends ConsumerWidget {
             children: [
               Expanded(
                 child: Text(
-                  number,
+                  document.headline,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

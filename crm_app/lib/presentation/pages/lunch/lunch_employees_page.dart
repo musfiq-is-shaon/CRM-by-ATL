@@ -126,7 +126,7 @@ class _LunchEmployeesPageState extends ConsumerState<LunchEmployeesPage> {
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: () async {
-                  final picked = await showDateRangePicker(
+                  final picked = await showBlurDateRangePicker(
                     context: ctx,
                     firstDate: DateTime(2020),
                     lastDate: DateTime.now().add(const Duration(days: 365)),

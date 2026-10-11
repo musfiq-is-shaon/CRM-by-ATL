@@ -61,7 +61,7 @@ class _RenewalFormPageState extends ConsumerState<RenewalFormPage> {
   }
 
   Future<void> _pickDate() async {
-    final d = await showDatePicker(
+    final d = await showBlurDatePicker(
       context: context,
       initialDate: _renewalDate ?? DateTime.now(),
       firstDate: DateTime(2020),

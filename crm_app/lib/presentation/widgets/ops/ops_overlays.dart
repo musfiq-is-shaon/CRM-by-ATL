@@ -1,13 +1,253 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/services/app_haptics.dart';
 import '../../../core/theme/design_tokens.dart';
+import '../../../core/theme/live_blur.dart';
 import '../matte_glass.dart';
 import '../crm_button.dart';
 import 'ops_form_scaffold.dart';
+
+const _popupBarrier = Color(0x47000000);
+
+/// Solid frost for centered modals and sheets. The page shows through the blur behind them.
+Color opsModalFill(bool dark) => dark
+    ? const Color(0xF2161412)
+    : Colors.white.withValues(alpha: 0.96);
+
+Widget _blurredBarrier(Widget barrier) {
+  return modalBlur(sigma: 20, child: barrier);
+}
+
+class _BlurDialogRoute<T> extends DialogRoute<T> {
+  _BlurDialogRoute({
+    required super.context,
+    required super.builder,
+    super.themes,
+    super.barrierColor,
+    super.barrierDismissible,
+    super.barrierLabel,
+    super.useSafeArea,
+    super.settings,
+    super.anchorPoint,
+  });
+
+  @override
+  Widget buildModalBarrier() => _blurredBarrier(super.buildModalBarrier());
+}
+
+class _BlurGeneralRoute<T> extends RawDialogRoute<T> {
+  _BlurGeneralRoute({
+    required super.pageBuilder,
+    super.barrierDismissible,
+    super.barrierLabel,
+    super.barrierColor,
+    super.transitionDuration,
+    super.transitionBuilder,
+  });
+
+  @override
+  Widget buildModalBarrier() => _blurredBarrier(super.buildModalBarrier());
+}
+
+class _BlurSheetRoute<T> extends ModalBottomSheetRoute<T> {
+  _BlurSheetRoute({
+    required super.builder,
+    super.capturedThemes,
+    required super.isScrollControlled,
+    super.barrierLabel,
+    super.barrierOnTapHint,
+    super.backgroundColor,
+    super.elevation,
+    super.shape,
+    super.clipBehavior,
+    super.constraints,
+    super.isDismissible,
+    super.modalBarrierColor,
+    super.enableDrag,
+    super.showDragHandle,
+    super.settings,
+    super.useSafeArea,
+  });
+
+  @override
+  Widget buildModalBarrier() => _blurredBarrier(super.buildModalBarrier());
+}
+
+Future<T?> _showBlurredGeneral<T>({
+  required BuildContext context,
+  required RoutePageBuilder pageBuilder,
+  required bool barrierDismissible,
+  required String barrierLabel,
+  required Color barrierColor,
+  required Duration transitionDuration,
+  required RouteTransitionsBuilder transitionBuilder,
+}) {
+  return Navigator.of(context, rootNavigator: true).push<T>(
+    _BlurGeneralRoute<T>(
+      pageBuilder: pageBuilder,
+      barrierDismissible: barrierDismissible,
+      barrierLabel: barrierLabel,
+      barrierColor: barrierColor,
+      transitionDuration: transitionDuration,
+      transitionBuilder: transitionBuilder,
+    ),
+  );
+}
+
+/// Dialog with the page behind it frosted.
+Future<T?> showBlurDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+  Color? barrierColor,
+  String? barrierLabel,
+  bool useRootNavigator = true,
+  bool useSafeArea = true,
+  RouteSettings? routeSettings,
+  Offset? anchorPoint,
+}) {
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  return navigator.push<T>(
+    _BlurDialogRoute<T>(
+      context: context,
+      builder: (dialogContext) {
+        final dark = Theme.of(dialogContext).brightness == Brightness.dark;
+        return Theme(
+          data: Theme.of(dialogContext).copyWith(
+            dialogTheme: Theme.of(dialogContext).dialogTheme.copyWith(
+              backgroundColor: opsModalFill(dark),
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+            ),
+          ),
+          child: builder(dialogContext),
+        );
+      },
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      barrierColor: barrierColor ?? _popupBarrier,
+      barrierDismissible: barrierDismissible,
+      barrierLabel: barrierLabel,
+      useSafeArea: useSafeArea,
+      settings: routeSettings,
+      anchorPoint: anchorPoint,
+    ),
+  );
+}
+
+/// Bottom sheet with the page behind it frosted.
+Future<T?> showBlurModalBottomSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  Color? backgroundColor,
+  double? elevation,
+  ShapeBorder? shape,
+  Clip? clipBehavior,
+  BoxConstraints? constraints,
+  Color? barrierColor,
+  bool isScrollControlled = false,
+  bool useRootNavigator = false,
+  bool isDismissible = true,
+  bool enableDrag = true,
+  bool? showDragHandle,
+  bool useSafeArea = false,
+  RouteSettings? routeSettings,
+}) {
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final localizations = MaterialLocalizations.of(context);
+  return navigator.push<T>(
+    _BlurSheetRoute<T>(
+      builder: builder,
+      capturedThemes: InheritedTheme.capture(
+        from: context,
+        to: navigator.context,
+      ),
+      isScrollControlled: isScrollControlled,
+      barrierLabel: localizations.scrimLabel,
+      barrierOnTapHint: localizations.scrimOnTapHint(
+        localizations.bottomSheetLabel,
+      ),
+      backgroundColor: backgroundColor,
+      elevation: elevation,
+      shape: shape,
+      clipBehavior: clipBehavior,
+      constraints: constraints,
+      isDismissible: isDismissible,
+      modalBarrierColor: barrierColor ?? _popupBarrier,
+      enableDrag: enableDrag,
+      showDragHandle: showDragHandle,
+      settings: routeSettings,
+      useSafeArea: useSafeArea,
+    ),
+  );
+}
+
+/// Date picker with the page behind it frosted.
+Future<DateTime?> showBlurDatePicker({
+  required BuildContext context,
+  DateTime? initialDate,
+  required DateTime firstDate,
+  required DateTime lastDate,
+  DateTime? currentDate,
+  String? helpText,
+  SelectableDayPredicate? selectableDayPredicate,
+  TransitionBuilder? builder,
+}) {
+  const calendar = GregorianCalendarDelegate();
+  final start = calendar.dateOnly(firstDate);
+  final end = calendar.dateOnly(lastDate);
+  final initial = initialDate == null ? null : calendar.dateOnly(initialDate);
+  final dialog = DatePickerDialog(
+    initialDate: initial,
+    firstDate: start,
+    lastDate: end,
+    currentDate: currentDate,
+    helpText: helpText,
+    selectableDayPredicate: selectableDayPredicate,
+  );
+  return showBlurDialog<DateTime>(
+    context: context,
+    builder: (ctx) => builder == null ? dialog : builder(ctx, dialog),
+  );
+}
+
+/// Time picker with the page behind it frosted.
+Future<TimeOfDay?> showBlurTimePicker({
+  required BuildContext context,
+  required TimeOfDay initialTime,
+  TransitionBuilder? builder,
+}) {
+  final dialog = TimePickerDialog(initialTime: initialTime);
+  return showBlurDialog<TimeOfDay>(
+    context: context,
+    builder: (ctx) => builder == null ? dialog : builder(ctx, dialog),
+  );
+}
+
+/// Date range picker with the page behind it frosted.
+Future<DateTimeRange?> showBlurDateRangePicker({
+  required BuildContext context,
+  DateTimeRange? initialDateRange,
+  required DateTime firstDate,
+  required DateTime lastDate,
+  TransitionBuilder? builder,
+}) {
+  const calendar = GregorianCalendarDelegate();
+  final start = calendar.dateOnly(firstDate);
+  final end = calendar.dateOnly(lastDate);
+  final range = initialDateRange == null
+      ? null
+      : calendar.datesOnly(initialDateRange);
+  final dialog = DateRangePickerDialog(
+    initialDateRange: range,
+    firstDate: start,
+    lastDate: end,
+  );
+  return showBlurDialog<DateTimeRange>(
+    context: context,
+    builder: (ctx) => builder == null ? dialog : builder(ctx, dialog),
+  );
+}
 
 Future<bool?> showOpsConfirmDialog({
   required BuildContext context,
@@ -22,11 +262,11 @@ Future<bool?> showOpsConfirmDialog({
   AppHaptics.holdComplete();
   HapticFeedback.selectionClick();
 
-  return showGeneralDialog<bool>(
+  return _showBlurredGeneral<bool>(
     context: context,
     barrierDismissible: barrierDismissible,
     barrierLabel: 'Dismiss',
-    barrierColor: Colors.black.withValues(alpha: 0.55),
+    barrierColor: _popupBarrier,
     transitionDuration: AppMotion.normal,
     pageBuilder: (ctx, anim, secondary) {
       return SafeArea(
@@ -135,21 +375,26 @@ Future<T?> showOpsBottomSheet<T>({
   HapticFeedback.selectionClick();
   final dark = Theme.of(context).brightness == Brightness.dark;
 
-  return showModalBottomSheet<T>(
+  return showBlurModalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
     showDragHandle: showDragHandle,
-    backgroundColor: dark
-        ? const Color(0x66161412)
-        : Colors.white.withValues(alpha: 0.55),
+    backgroundColor: opsModalFill(dark),
+    elevation: 0,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(
         top: Radius.circular(AppRadius.xxl),
       ),
     ),
-    builder: (ctx) => BackdropFilter(
-      filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-      child: builder(ctx),
+    builder: (ctx) => Theme(
+      data: Theme.of(ctx).copyWith(
+        bottomSheetTheme: Theme.of(ctx).bottomSheetTheme.copyWith(
+          backgroundColor: opsModalFill(dark),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+        ),
+      ),
+      child: modalBlur(sigma: 22, child: builder(ctx)),
     ),
   );
 }
@@ -167,11 +412,11 @@ Future<T?> showOpsFormSheet<T>({
   HapticFeedback.selectionClick();
   final dark = Theme.of(context).brightness == Brightness.dark;
 
-  return showGeneralDialog<T>(
+  return _showBlurredGeneral<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Close',
-    barrierColor: Colors.black.withValues(alpha: 0.45),
+    barrierColor: _popupBarrier,
     transitionDuration: AppMotion.normal,
     pageBuilder: (ctx, _, _) {
       return _OpsCenterForm(dark: dark, builder: builder);
@@ -203,11 +448,11 @@ Future<T?> showOpsCenterCard<T>({
 }) {
   final dark = Theme.of(context).brightness == Brightness.dark;
 
-  return showGeneralDialog<T>(
+  return _showBlurredGeneral<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Close',
-    barrierColor: Colors.black.withValues(alpha: 0.45),
+    barrierColor: _popupBarrier,
     transitionDuration: AppMotion.normal,
     pageBuilder: (ctx, _, _) {
       return _OpsCenterCard(dark: dark, builder: builder);
@@ -259,16 +504,15 @@ class _OpsCenterCard extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(AppRadius.xxl),
-                child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: modalBlur(
+                  sigma: 22,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: dark
-                          ? const Color(0xF2161412)
-                          : Colors.white.withValues(alpha: 0.96),
+                      color: opsModalFill(dark),
                     ),
                     child: ListView(
                       shrinkWrap: true,
+                      primary: false,
                       padding: EdgeInsets.zero,
                       children: [
                         Builder(builder: builder),
@@ -361,13 +605,11 @@ class _OpsCenterFormState extends State<_OpsCenterForm> {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadius.xxl),
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                  child: modalBlur(
+                    sigma: 22,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: widget.dark
-                            ? const Color(0xF2161412)
-                            : Colors.white.withValues(alpha: 0.96),
+                        color: opsModalFill(widget.dark),
                       ),
                       child: OpsFormSheetScope(
                         child: Builder(builder: widget.builder),

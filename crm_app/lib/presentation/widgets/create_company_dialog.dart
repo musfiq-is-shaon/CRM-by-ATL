@@ -19,7 +19,7 @@ Future<String?> showCreateCompanyDialog(
   String? initialCountry,
 }) {
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
-  return showDialog<String>(
+  return showBlurDialog<String>(
     context: context,
     useRootNavigator: true,
     builder: (_) => _CreateCompanyDialog(
@@ -243,53 +243,54 @@ class _CreateCompanyDialogState extends ConsumerState<_CreateCompanyDialog> {
             Row(
               children: [
                 IconButton(
-                  tooltip: 'Back',
+                  tooltip: 'Close',
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  icon: Icon(Icons.arrow_back_rounded, color: textPrimary),
+                  icon: Icon(Icons.close_rounded, color: textPrimary),
                   onPressed: _isCreating ? null : () => _closeDialog(),
                 ),
-                const SizedBox(width: 4),
-                Text(
-                  'NEW COMPANY',
-                  style: TextStyle(
-                    color: textSecondary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 1.4,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: mark,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'New company',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: textPrimary,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        'Name, place, and account owner',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: textSecondary, fontSize: 12),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                width: 36,
-                height: 3,
-                decoration: BoxDecoration(
-                  color: mark,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'New company',
-              style: TextStyle(
-                color: textPrimary,
-                fontSize: 22,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.4,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Name, place, and account owner',
-              style: TextStyle(color: textSecondary, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
             TextFormField(
               controller: _nameController,
               onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),

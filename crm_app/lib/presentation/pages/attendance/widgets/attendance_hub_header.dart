@@ -4,6 +4,7 @@ import '../../../../core/theme/app_theme_colors.dart';
 import '../../../../data/models/shift_model.dart';
 import '../../../providers/attendance_provider.dart';
 import '../../../providers/shift_provider.dart';
+import '../../../../core/theme/theme_extensions.dart';
 import '../../../widgets/crm_card.dart';
 
 /// Compact week strip at the top of the Attendance hub.
@@ -26,7 +27,7 @@ class _AttendanceHubHeaderState extends ConsumerState<AttendanceHubHeader> {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dark = context.themeDark;
     final title = AttendanceCardTone.title(dark);
     final subtitle = AttendanceCardTone.subtitle(dark);
     final att = ref.watch(attendanceProvider);
@@ -62,19 +63,31 @@ class _AttendanceHubHeaderState extends ConsumerState<AttendanceHubHeader> {
         bottom: 8,
       ),
       child: CRMCard(
-        padding: const EdgeInsets.fromLTRB(14, 8, 4, 14),
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
+                Text(
+                  'This week',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: title,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(Icons.schedule_rounded, size: 14, color: subtitle),
+                const SizedBox(width: 4),
                 Expanded(
                   child: Text(
-                    'THIS WEEK',
+                    shiftLine,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.7,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
                       color: subtitle,
                     ),
                   ),
@@ -82,53 +95,42 @@ class _AttendanceHubHeaderState extends ConsumerState<AttendanceHubHeader> {
                 IconButton(
                   tooltip: 'Refresh',
                   visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 28,
+                    height: 28,
+                  ),
                   onPressed: att.isLoading ? null : _refresh,
-                  icon: Icon(Icons.refresh_rounded, size: 20, color: title),
+                  icon: Icon(Icons.refresh_rounded, size: 16, color: subtitle),
                 ),
               ],
             ),
+            const SizedBox(height: 8),
             weekAsync.when(
               data: (r) => _WeekMetrics(rollup: r),
               loading: () => ClipRRect(
                 borderRadius: BorderRadius.circular(2),
                 child: LinearProgressIndicator(
-                  minHeight: 3,
+                  minHeight: 2,
                   color: AttendanceCardTone.present(dark),
                   backgroundColor: AttendanceCardTone.well(dark),
                 ),
               ),
               error: (e, _) => Text(
                 'Week summary unavailable',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, color: subtitle),
               ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(Icons.schedule_rounded, size: 16, color: subtitle),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    shiftLine,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      height: 1.2,
-                      color: title,
-                    ),
-                  ),
-                ),
-              ],
             ),
             if (noShift) ...[
               const SizedBox(height: 6),
               Text(
                 'Check-in is off for this account. Contact HR.',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12,
-                  height: 1.3,
                   color: AttendanceCardTone.lateTone(dark),
                 ),
               ),
@@ -147,7 +149,7 @@ class _WeekMetrics extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dark = context.themeDark;
     final metrics = <_Metric>[
       _Metric('Present', rollup.present, AttendanceCardTone.present(dark)),
       _Metric('Late', rollup.late, AttendanceCardTone.lateTone(dark)),
@@ -180,27 +182,32 @@ class _MetricCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Column(
+    final dark = context.themeDark;
+    final quiet = AttendanceCardTone.subtitle(dark);
+    final countColor = metric.count == 0 ? quiet : metric.color;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Text(
           '${metric.count}',
           style: TextStyle(
-            fontSize: 36,
-            fontWeight: FontWeight.w600,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
             height: 1,
-            color: metric.color,
+            color: countColor,
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          metric.label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AttendanceCardTone.subtitle(dark),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            metric.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: quiet,
+            ),
           ),
         ),
       ],

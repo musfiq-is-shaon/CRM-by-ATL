@@ -119,7 +119,7 @@ class _ShiftFormPageState extends ConsumerState<ShiftFormPage> {
   }
 
   Future<void> _pickTime(TextEditingController controller) async {
-    final picked = await showTimePicker(
+    final picked = await showBlurTimePicker(
       context: context,
       initialTime: _initialTime(controller.text),
       builder: (context, child) {

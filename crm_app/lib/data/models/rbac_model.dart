@@ -66,6 +66,12 @@ class RbacMe {
   /// Companies module (e.g. deals filters, KAM scope) — separate from the Contacts tab.
   bool get canNavCompanies => hasNav(RbacPageKey.companies);
 
+  /// Quotes, invoices, bills, or purchase orders.
+  bool get canNavApprovals =>
+      hasNav(RbacPageKey.rfq) ||
+      hasNav(RbacPageKey.accounts) ||
+      hasNav(RbacPageKey.purchase);
+
   String? accessFor(String pageKey) => effective[_normKey(pageKey)];
 
   bool hasModuleAccess(String pageKey) {

@@ -3,9 +3,21 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../core/theme/module_atmosphere.dart';
+import '../floating_pill_nav.dart';
 import '../matte_glass.dart';
 import 'ops_circular_fab.dart';
 import 'ops_hero_header.dart';
+
+/// True when this page was opened on top of another page.
+///
+/// [Navigator.canPop] is true for every page in the stack, including the tabs
+/// kept alive under Settings. An accent change rebuilds those tabs while
+/// Settings is still open, so they would grow a back button and keep it.
+bool opsPageWasPushed(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route == null) return false;
+  return !route.isFirst;
+}
 
 /// Matte page with a glass masthead. The body paints to the bottom edge.
 class OpsModuleScaffold extends StatelessWidget {
@@ -15,6 +27,7 @@ class OpsModuleScaffold extends StatelessWidget {
     required this.body,
     this.subtitle,
     this.titleBeside,
+    this.titleUnder,
     this.atmosphere,
     this.heroColor,
     this.heroTrailing,
@@ -37,6 +50,9 @@ class OpsModuleScaffold extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? titleBeside;
+
+  /// Sits on the line under [title], beside [heroTrailing].
+  final Widget? titleUnder;
 
   /// Kept so call sites can still name a module. It tints icons, not the page.
   final ModuleKind? atmosphere;
@@ -70,7 +86,7 @@ class OpsModuleScaffold extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final onHero = dark ? Colors.white : AppColors.textPrimary;
     Widget? leading = heroLeading;
-    if (leading == null && Navigator.of(context).canPop()) {
+    if (leading == null && opsPageWasPushed(context)) {
       leading = IconButton(
         tooltip: 'Back',
         icon: Icon(Icons.arrow_back_rounded, color: onHero),
@@ -88,12 +104,10 @@ class OpsModuleScaffold extends StatelessWidget {
                 tooltip: fabTooltip,
                 heroTag: fabHeroTag,
               ));
-    final fab = rawFab == null || Navigator.of(context).canPop()
+    final fab = rawFab == null || opsPageWasPushed(context)
         ? rawFab
         : Padding(
-            padding: const EdgeInsets.only(
-              bottom: AppSizes.floatingNavHeight + AppSpacing.sm + 12,
-            ),
+            padding: EdgeInsets.only(bottom: shellFabLift(context)),
             child: rawFab,
           );
 
@@ -133,6 +147,7 @@ class OpsModuleScaffold extends StatelessWidget {
               title: title,
               subtitle: subtitle,
               titleBeside: titleBeside,
+              titleUnder: titleUnder,
               blockColor: accent,
               trailing: heroTrailing,
               leading: leading,

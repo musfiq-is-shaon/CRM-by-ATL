@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/company_model.dart';
+import 'ops/ops.dart';
 
 /// Shared searchable dropdown — **single implementation for the whole app**.
 /// All screens below import this file; behavior is identical everywhere:
@@ -698,7 +699,7 @@ Future<void> showSearchPicker<T>({
   required void Function(T? value) onSelected,
 }) {
   final dark = Theme.of(context).brightness == Brightness.dark;
-  return showModalBottomSheet<void>(
+  return showBlurModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: dark ? const Color(0xFF22201C) : const Color(0xFFFFFBF5),

@@ -37,6 +37,7 @@ class MorePage extends ConsumerWidget {
     final showCompanies = me?.canNavCompanies ?? false;
     final showLeave = me?.hasNav(RbacPageKey.leaves) ?? false;
     final showSales = me?.hasNav(RbacPageKey.sales) ?? false;
+    final showApprovals = me?.canNavApprovals ?? false;
 
     final textTertiary = AppThemeColors.textTertiaryColor(context);
     final cs = Theme.of(context).colorScheme;
@@ -89,19 +90,20 @@ class MorePage extends ConsumerWidget {
                     AppPageRoute(builder: (_) => const DealsPage()),
                   ),
                 ),
-              OpsListCard(
-                title: 'Approvals',
-                subtitle: 'Quotes, invoices, bills, and purchase orders',
-                leading: OpsListCard.iconChip(
-                  context,
-                  icon: Icons.fact_check_outlined,
-                  color: light ? moreGrey : cs.primary,
+              if (showApprovals)
+                OpsListCard(
+                  title: 'Approvals',
+                  subtitle: 'Quotes, invoices, bills, and purchase orders',
+                  leading: OpsListCard.iconChip(
+                    context,
+                    icon: Icons.fact_check_outlined,
+                    color: light ? moreGrey : cs.primary,
+                  ),
+                  onTap: () => Navigator.push(
+                    context,
+                    AppPageRoute(builder: (_) => const ApprovalsPage()),
+                  ),
                 ),
-                onTap: () => Navigator.push(
-                  context,
-                  AppPageRoute(builder: (_) => const ApprovalsPage()),
-                ),
-              ),
               if (showContacts)
                 OpsListCard(
                   title: 'Contacts',

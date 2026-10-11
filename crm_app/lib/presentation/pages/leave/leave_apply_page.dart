@@ -280,7 +280,7 @@ class _LeaveApplyPageState extends ConsumerState<LeaveApplyPage> {
   Future<void> _pickLeaveDate() async {
     final now = DateTime.now();
     final initial = _leaveDate ?? now;
-    final d = await showDatePicker(
+    final d = await showBlurDatePicker(
       context: context,
       initialDate: initial,
       firstDate: DateTime(now.year - 1),
@@ -299,7 +299,7 @@ class _LeaveApplyPageState extends ConsumerState<LeaveApplyPage> {
     final now = DateTime.now();
     final initialStart = _rangeStart ?? now;
     final initialEnd = _rangeEnd ?? initialStart;
-    final range = await showDateRangePicker(
+    final range = await showBlurDateRangePicker(
       context: context,
       firstDate: DateTime(now.year - 1),
       lastDate: DateTime(now.year + 2),

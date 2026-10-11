@@ -19,7 +19,7 @@ Color _decodeColor(String? raw) {
 class AppAccent {
   AppAccent._();
 
-  static const Color defaultAccent = AppColors.coral;
+  static const Color defaultAccent = AppColors.info;
 
   static String encodeColor(Color c) => c.toARGB32().toString();
 

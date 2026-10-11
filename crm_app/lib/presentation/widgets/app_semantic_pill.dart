@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/theme_extensions.dart';
 import 'status_badge.dart';
 
 enum AppSemanticTone { info, success, warning, danger }
@@ -19,7 +20,7 @@ class AppSemanticPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dark = context.themeDark;
     final status = switch (tone) {
       AppSemanticTone.info => StatusTone.active,
       AppSemanticTone.success => StatusTone.good,

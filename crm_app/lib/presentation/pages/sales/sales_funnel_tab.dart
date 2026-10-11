@@ -206,16 +206,21 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
     return OpsModuleScaffold(
       atmosphere: ModuleKind.sales,
       title: 'Deals',
-      titleBeside: currencyTotals.isEmpty
-          ? null
-          : Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final total in currencyTotals)
-                  _DealCurrencyPill(total: total),
-              ],
+      titleUnder: currencyTotals.isEmpty
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: SizedBox(
+                height: 22,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.zero,
+                  itemCount: currencyTotals.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 4),
+                  itemBuilder: (context, index) =>
+                      _DealCurrencyPill(total: currencyTotals[index]),
+                ),
+              ),
             ),
       fabTooltip: 'Add',
       onFabPressed: () {
@@ -919,7 +924,7 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
                         borderColor: borderColor,
                         surfaceColor: surfaceColor,
                         onTap: () async {
-                          final date = await showDatePicker(
+                          final date = await showBlurDatePicker(
                             context: context,
                             initialDate: localStartDate ?? DateTime.now(),
                             firstDate: DateTime(2020),
@@ -944,7 +949,7 @@ class _SalesFunnelTabState extends ConsumerState<SalesFunnelTab>
                         borderColor: borderColor,
                         surfaceColor: surfaceColor,
                         onTap: () async {
-                          final date = await showDatePicker(
+                          final date = await showBlurDatePicker(
                             context: context,
                             initialDate: localEndDate ?? DateTime.now(),
                             firstDate: DateTime(2020),
@@ -1083,55 +1088,40 @@ class _DealCurrencyPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final tone = _tone(total.code, dark);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tone.background,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(3, 3, 10, 3),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: tone.mark,
-                shape: BoxShape.circle,
-              ),
-              child: Text(
-                total.symbol,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  height: 1,
+    final amount = _amount(total.amount);
+    return Tooltip(
+      message: '${total.code} $amount',
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: tone.background,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: total.symbol,
+                  style: TextStyle(
+                    color: tone.mark,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    height: 1,
+                  ),
                 ),
-              ),
+                TextSpan(
+                  text: ' $amount',
+                  style: TextStyle(
+                    color: tone.ink,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    height: 1,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 6),
-            Text(
-              total.code,
-              style: TextStyle(
-                color: tone.ink,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                height: 1,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              _amount(total.amount),
-              style: TextStyle(
-                color: tone.ink,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                height: 1,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -1142,12 +1132,13 @@ class _DealCurrencyPill extends StatelessWidget {
     final fixed = value.abs().toStringAsFixed(2);
     final parts = fixed.split('.');
     final digits = parts[0];
+    final tail = parts[1] == '00' ? '' : '.${parts[1]}';
     final groups = <String>[];
     for (var end = digits.length; end > 0; end -= 3) {
       final start = end - 3 < 0 ? 0 : end - 3;
       groups.add(digits.substring(start, end));
     }
-    return '${negative ? '-' : ''}${groups.reversed.join(',')}.${parts[1]}';
+    return '${negative ? '-' : ''}${groups.reversed.join(',')}$tail';
   }
 
   static ({Color background, Color ink, Color mark}) _tone(

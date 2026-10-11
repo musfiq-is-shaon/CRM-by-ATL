@@ -921,8 +921,22 @@ int _lateMinutesFromAttendanceJson(Map<String, dynamic> json) {
 }
 
 bool _isLateAttendanceJson(Map<String, dynamic> json) {
-  if (json['isLate'] == true || json['is_late'] == true) return true;
-  return _lateMinutesFromAttendanceJson(json) > 0;
+  final flag = parseOptionalBool(json['isLate'] ?? json['is_late']);
+  if (flag == true) return true;
+  if (_lateMinutesFromAttendanceJson(json) > 0) return true;
+  for (final key in const [
+    'status',
+    'attendanceStatus',
+    'attendance_status',
+    'dayStatus',
+    'day_status',
+  ]) {
+    final text = json[key]?.toString().toLowerCase().trim() ?? '';
+    if (text == 'late' || text == 'late_in' || text == 'late_check_in') {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool _recordOptionalBool(dynamic v) {
@@ -977,7 +991,10 @@ String _attendanceRecordStatusFromJson(Map<String, dynamic> json) {
     'half_day',
     'exempt',
   };
-  if (canonical.contains(s)) return s;
+  if (canonical.contains(s)) {
+    if (s == 'present' && _isLateAttendanceJson(json)) return 'late';
+    return s;
+  }
 
   if (s == 'weekend' ||
       s == 'holiday' ||
@@ -1176,7 +1193,7 @@ class AttendanceRecord {
               json['attendanceId'])
           ?.toString() ??
           '',
-      date: (json['date'] ?? '').toString(),
+      date: _recordDate(json),
       checkInTime: _parseAttendanceDateTime(
         json['checkInTime'] ?? json['check_in_time'],
       ),
@@ -1391,6 +1408,25 @@ List<Map<String, dynamic>> reconciliationsListFromResponse(dynamic body) {
     }
   }
   return [];
+}
+
+String _recordDate(Map<String, dynamic> json) {
+  for (final key in const [
+    'date',
+    'attendanceDate',
+    'attendance_date',
+    'recordDate',
+    'record_date',
+    'day',
+    'workDate',
+    'work_date',
+  ]) {
+    final value = json[key];
+    if (value == null) continue;
+    final text = value.toString().trim();
+    if (text.isNotEmpty && text != 'null') return text;
+  }
+  return '';
 }
 
 String _calendarDateOnly(String raw) {

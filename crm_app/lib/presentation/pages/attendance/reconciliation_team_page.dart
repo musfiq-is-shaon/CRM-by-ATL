@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme_colors.dart';
+import '../../../core/theme/theme_extensions.dart';
 import '../../../core/utils/async_load_helper.dart';
 import '../../../data/models/attendance_model.dart';
 import '../../../data/models/shift_model.dart';
@@ -11,6 +12,7 @@ import '../../widgets/app_semantic_pill.dart';
 import '../../widgets/crm_card.dart';
 import '../../widgets/list_page_state.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/ops/ops.dart';
 
 String _teamRowDisplayName(
   AttendanceReconciliation row,
@@ -113,7 +115,7 @@ class _AttendanceTeamReconciliationTabState
     final noteCtrl = TextEditingController();
     try {
       final timings = ref.read(userShiftTimingsProvider).valueOrNull;
-      final ok = await showDialog<bool>(
+      final ok = await showBlurDialog<bool>(
         context: context,
         builder: (ctx) {
           final textPrimary = AppThemeColors.textPrimaryColor(ctx);
@@ -204,7 +206,7 @@ class _AttendanceTeamReconciliationTabState
     final state = ref.watch(attendanceReconciliationProvider);
     final shifts = ref.watch(shiftProvider).shifts;
     final timings = ref.watch(userShiftTimingsProvider).valueOrNull;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dark = context.themeDark;
     final textPrimary = AttendanceCardTone.title(dark);
     final textSecondary = AttendanceCardTone.subtitle(dark);
     ref.listen(attendanceReconciliationProvider, (prev, next) {

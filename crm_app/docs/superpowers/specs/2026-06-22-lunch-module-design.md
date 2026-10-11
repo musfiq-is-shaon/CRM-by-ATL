@@ -2,7 +2,7 @@
 
 **Date:** 2026-06-22  
 **Scope:** Option A — full module (user + admin)  
-**API base:** `https://crm.apptriangle.com`  
+**API base:** `https://crms.apptriangle.com`  
 **Lunch prefix:** `/api/lunch`  
 **RBAC pageKey:** `lunch`
 

@@ -644,7 +644,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     final textSecondary = AppThemeColors.textSecondaryColor(context);
     final cs = Theme.of(context).colorScheme;
 
-    showDialog(
+    showBlurDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Delete Task', style: TextStyle(color: textPrimary)),
@@ -754,7 +754,7 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
   }
 
   Future<void> _selectDueDate() async {
-    final DateTime? picked = await showDatePicker(
+    final DateTime? picked = await showBlurDatePicker(
       context: context,
       initialDate: _selectedDueDate ?? DateTime.now(),
       firstDate: DateTime.now().subtract(const Duration(days: 365)),
@@ -762,7 +762,7 @@ class _TaskFormPageState extends ConsumerState<TaskFormPage> {
     );
     if (picked != null) {
       if (!mounted) return;
-      final TimeOfDay? pickedTime = await showTimePicker(
+      final TimeOfDay? pickedTime = await showBlurTimePicker(
         context: context,
         initialTime: TimeOfDay.fromDateTime(_selectedDueDate ?? DateTime.now()),
       );

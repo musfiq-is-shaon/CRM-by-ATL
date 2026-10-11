@@ -14,27 +14,15 @@ import '../../widgets/ops/ops.dart';
 import 'lunch_poll_option_row.dart';
 import 'lunch_ui_helpers.dart';
 
-/// Opens create/edit poll sheet (web modal parity). Returns true when saved.
+/// Opens the create/edit poll card. Returns true when saved.
 Future<bool> showLunchPollFormSheet(
   BuildContext context,
   WidgetRef ref, {
   LunchPoll? existing,
 }) async {
-  final saved = await showOpsBottomSheet<bool>(
+  final saved = await showOpsFormSheet<bool>(
     context: context,
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-      child: DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.92,
-        minChildSize: 0.5,
-        maxChildSize: 0.98,
-        builder: (_, scrollController) => LunchPollFormSheet(
-          scrollController: scrollController,
-          existing: existing,
-        ),
-      ),
-    ),
+    builder: (_) => LunchPollFormSheet(existing: existing),
   );
   return saved ?? false;
 }
@@ -42,11 +30,11 @@ Future<bool> showLunchPollFormSheet(
 class LunchPollFormSheet extends ConsumerStatefulWidget {
   const LunchPollFormSheet({
     super.key,
-    required this.scrollController,
+    this.scrollController,
     this.existing,
   });
 
-  final ScrollController scrollController;
+  final ScrollController? scrollController;
   final LunchPoll? existing;
 
   @override
@@ -248,7 +236,7 @@ class _LunchPollFormSheetState extends ConsumerState<LunchPollFormSheet> {
   }
 
   Future<void> _pickEndTime() async {
-    final picked = await showTimePicker(
+    final picked = await showBlurTimePicker(
       context: context,
       initialTime: lunchEndTimeOfDay(_endTimeCtrl.text),
       builder: (context, child) {
@@ -382,7 +370,7 @@ class _LunchPollFormSheetState extends ConsumerState<LunchPollFormSheet> {
     final existing = widget.existing;
     if (existing == null || existing.id.isEmpty || _statusChanging) return;
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showBlurDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Close poll?'),
@@ -455,49 +443,35 @@ class _LunchPollFormSheetState extends ConsumerState<LunchPollFormSheet> {
     final pollClosedForEdit =
         isEdit && actionPoll != null && !actionPoll.isVotingOpen;
 
-    return Form(
+    final costNote = settings?.defaultCostAmount != null
+        ? ' · ${settings!.defaultCostAmount} TK'
+        : '';
+    return OpsFormScaffold(
+      atmosphere: ModuleKind.lunch,
+      title: isEdit ? 'Edit poll' : 'New poll',
+      subtitle: 'Menu for $dateLabel$costNote',
+      submitLabel: 'Save',
+      submitLoading: _saving,
+      submitEnabled: !_loadingPoll && !_statusChanging,
+      onSubmit: _save,
+      bottomExtra: _formError == null
+          ? null
+          : Text(
+              _formError!,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.error,
+                fontSize: 13,
+              ),
+            ),
+      body: Form(
       key: _formKey,
-      child: Column(
-        children: [
-          Expanded(
-            child: ListView(
+      child: ListView(
+              shrinkWrap: OpsFormSheetScope.isSheet(context),
+              primary: OpsFormSheetScope.isSheet(context) ? false : null,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               controller: widget.scrollController,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: lunchBrandGreen.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: const Icon(Icons.add_circle_outline, color: lunchBrandGreen),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isEdit ? 'Edit lunch poll' : 'Create lunch poll',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: textPrimary,
-                      ),
-                    ),
-                    Text(
-                      'Post today\'s menu for $dateLabel. Meal cost comes from Settings${settings?.defaultCostAmount != null ? ' (${settings!.defaultCostAmount} TK)' : ''}.',
-                      style: TextStyle(fontSize: 12, color: textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
           _FormSection(
             title: 'Poll details',
             child: Column(
@@ -772,44 +746,6 @@ class _LunchPollFormSheetState extends ConsumerState<LunchPollFormSheet> {
           ),
               ],
             ),
-          ),
-          if (_formError != null) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                _formError!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 13),
-              ),
-            ),
-          ],
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _saving ? null : () => Navigator.pop(context),
-                      child: const Text('Cancel'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: lunchBrandGreen,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: _saving || _loadingPoll ? null : _save,
-                      child: Text(_saving ? 'Saving…' : (isEdit ? 'Save poll' : 'Create poll')),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
