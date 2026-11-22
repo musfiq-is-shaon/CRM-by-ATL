@@ -6,8 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/services/attendance_reminder_controller.dart';
 import 'core/services/fcm_notification_sync.dart';
 import 'core/services/fcm_service.dart';
+import 'core/services/in_app_notification_poll.dart';
 import 'core/navigation/app_navigator.dart';
 import 'core/services/notification_service.dart';
+import 'data/repositories/notification_repository.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/design_tokens.dart';
 import 'presentation/providers/accent_color_provider.dart';
@@ -43,8 +45,7 @@ class _CRMAppState extends ConsumerState<CRMApp>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   static const _minLaunchDuration = Duration(milliseconds: 300);
 
-  /// [ref.listen] on auth may not run if the user is already authenticated when this widget mounts.
-  bool _fcmNotificationBridgeRegistered = false;
+  bool _fcmBridgeRegistered = false;
   bool _launchHold = true;
   bool _introFinished = false;
   bool _splashFading = false;
@@ -92,11 +93,10 @@ class _CRMAppState extends ConsumerState<CRMApp>
     await ref.read(accentColorProvider.notifier).init();
     await ref.read(amoledDarkProvider.notifier).init();
     if (!mounted) return;
-    // Must complete before checking auth — otherwise we skip FCM when session restores.
     await ref.read(authProvider.notifier).checkAuthStatus();
     if (!mounted) return;
     if (ref.read(authProvider).status == AuthStatus.authenticated) {
-      _ensureFcmNotificationBridgeAndPolling();
+      _ensureFcmAndNotificationPolling();
     }
   }
 
@@ -110,11 +110,19 @@ class _CRMAppState extends ConsumerState<CRMApp>
     super.dispose();
   }
 
-  void _ensureFcmNotificationBridgeAndPolling() {
+  void _ensureFcmAndNotificationPolling() {
     if (!mounted) return;
     if (ref.read(authProvider).status != AuthStatus.authenticated) return;
-    if (!_fcmNotificationBridgeRegistered) {
-      _fcmNotificationBridgeRegistered = true;
+    if (!_fcmBridgeRegistered) {
+      _fcmBridgeRegistered = true;
+      final repo = ref.read(notificationRepositoryProvider);
+      FcmService.instance.bindBackend(
+        registerToken: (token, platform) => repo.registerDevice(
+          deviceToken: token,
+          platform: platform,
+        ),
+        removeToken: repo.removeDevice,
+      );
       FcmService.instance.setForegroundSideEffects((message, showedTray) async {
         await syncNotificationsAndMaybeShowTrayFromApi(
           ref,
@@ -122,7 +130,11 @@ class _CRMAppState extends ConsumerState<CRMApp>
           showedTray,
         );
       });
-      unawaited(FcmService.instance.handleInitialMessageOpenedApp());
+      unawaited(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        await FcmService.instance.refreshFcmRegistrationIfPossible();
+        await FcmService.instance.handleInitialMessageOpenedApp();
+      }());
     }
     _inAppNotificationPollTimer?.cancel();
     _inAppNotificationPollTimer = Timer.periodic(
@@ -168,7 +180,7 @@ class _CRMAppState extends ConsumerState<CRMApp>
       unawaited(scheduleAttendanceReminders(ref.read));
       if (ref.read(authProvider).status == AuthStatus.authenticated) {
         unawaited(ref.read(notificationsProvider.notifier).load(silent: true));
-        _ensureFcmNotificationBridgeAndPolling();
+        _ensureFcmAndNotificationPolling();
       }
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
@@ -194,7 +206,7 @@ class _CRMAppState extends ConsumerState<CRMApp>
             ref.read,
             debounce: const Duration(milliseconds: 200),
           );
-          _ensureFcmNotificationBridgeAndPolling();
+          _ensureFcmAndNotificationPolling();
         });
       } else if (next.status == AuthStatus.unauthenticated) {
         ref.read(attendanceProvider.notifier).resetForLogout();
@@ -215,7 +227,8 @@ class _CRMAppState extends ConsumerState<CRMApp>
         unawaited(
           Future(() => NotificationService().cancelAttendanceCheckInReminders()),
         );
-        _fcmNotificationBridgeRegistered = false;
+        unawaited(FcmService.instance.unregisterFromBackend());
+        _fcmBridgeRegistered = false;
         FcmService.instance.setForegroundSideEffects(null);
         _stopInAppNotificationPolling();
       }

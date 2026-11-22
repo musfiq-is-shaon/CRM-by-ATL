@@ -47,6 +47,28 @@ class NotificationRepository {
   Future<void> deleteNotification(String notificationId) async {
     await _api.delete(AppConstants.notificationById(notificationId));
   }
+
+  Future<void> registerDevice({
+    required String deviceToken,
+    required String platform,
+    String? deviceName,
+  }) async {
+    await _api.post(
+      AppConstants.notificationsDeviceRegister,
+      data: {
+        'deviceToken': deviceToken,
+        'platform': platform,
+        if (deviceName != null && deviceName.isNotEmpty) 'deviceName': deviceName,
+      },
+    );
+  }
+
+  Future<void> removeDevice(String deviceToken) async {
+    await _api.post(
+      AppConstants.notificationsDeviceRemove,
+      data: {'deviceToken': deviceToken},
+    );
+  }
 }
 
 List<Map<String, dynamic>> _parseList(dynamic body) {

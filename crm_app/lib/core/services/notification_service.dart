@@ -99,7 +99,7 @@ class NotificationService {
     _isInitialized = true;
   }
 
-  /// Android 8+: channels must exist before FCM can post with [crm_fcm_default] (see AndroidManifest meta-data).
+  /// Android 8+: create local notification channels used by tray alerts.
   Future<void> _ensureAndroidNotificationChannels() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     final android = _notifications.resolvePlatformSpecificImplementation<
@@ -118,9 +118,10 @@ class NotificationService {
       AndroidNotificationChannel(
         'general_channel',
         'General notifications',
-        description: 'Other in-app notifications',
+        description: 'In-app and local reminders',
         importance: Importance.high,
         playSound: true,
+        showBadge: true,
       ),
     ];
     for (final c in channels) {
@@ -128,7 +129,7 @@ class NotificationService {
     }
   }
 
-  /// Foreground FCM: same channel id as [com.google.firebase.messaging.default_notification_channel_id] on Android.
+  /// Foreground FCM / API-driven tray (channel [crm_fcm_default]).
   Future<void> showFcmForegroundNotification({
     required String title,
     required String body,
@@ -140,6 +141,41 @@ class NotificationService {
       channelDescription: 'Real-time alerts from your CRM (Firebase)',
       importance: Importance.max,
       priority: Priority.max,
+      icon: '@mipmap/ic_launcher',
+      visibility: NotificationVisibility.public,
+    );
+    const iosDetails = DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+      interruptionLevel: InterruptionLevel.timeSensitive,
+    );
+    const details = NotificationDetails(
+      android: androidDetails,
+      iOS: iosDetails,
+    );
+    await _notifications.show(
+      DateTime.now().millisecondsSinceEpoch.remainder(100000),
+      title,
+      body,
+      details,
+      payload: payload,
+    );
+    _showForegroundInAppBanner(title, body);
+  }
+
+  /// Tray + optional in-app banner (e.g. new `/api/notifications` rows while foregrounded).
+  Future<void> showTrayNotification({
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    const androidDetails = AndroidNotificationDetails(
+      'general_channel',
+      'General notifications',
+      channelDescription: 'In-app and local reminders',
+      importance: Importance.high,
+      priority: Priority.high,
       icon: '@mipmap/ic_launcher',
       visibility: NotificationVisibility.public,
     );
