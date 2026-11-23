@@ -50,8 +50,8 @@ class CompanyDetailPage extends ConsumerWidget {
           Navigator.pop(context);
         },
       ),
-      heroTrailing: Row(
-        mainAxisSize: MainAxisSize.min,
+      heroBottom: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
         children: [
           IconButton(
             tooltip: 'Edit company',

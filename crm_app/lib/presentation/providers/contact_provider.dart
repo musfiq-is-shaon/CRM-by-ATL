@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/utils/async_load_helper.dart';
 import '../../data/models/contact_model.dart';
@@ -60,6 +62,7 @@ class ContactsNotifier extends StateNotifier<ContactsState> {
   final ContactRepository _contactRepository;
   final CompanyRepository _companyRepository;
   DateTime? _lastLoadedAt;
+  int _loadId = 0;
   static const _backgroundRefreshAfter = Duration(minutes: 2);
 
   ContactsNotifier(this._contactRepository, this._companyRepository)
@@ -84,50 +87,14 @@ class ContactsNotifier extends StateNotifier<ContactsState> {
     }
     try {
       final contacts = await _contactRepository.getContacts();
-
-      // Collect all unique company IDs needed
-      final companyIds = <String>{};
-
-      for (final contact in contacts) {
-        if (contact.companyId != null) {
-          companyIds.add(contact.companyId!);
-        }
-      }
-
-      // Batch fetch all companies in parallel
-      final companiesMap = companyIds.isNotEmpty
-          ? await _companyRepository.getCompaniesByIds(companyIds.toList())
-          : <String, Company>{};
-
-      // Now map contacts with pre-fetched data
-      final contactsWithCompany = contacts.map((contact) {
-        Company? company;
-
-        // Get company from map
-        if (contact.companyId != null &&
-            companiesMap.containsKey(contact.companyId)) {
-          company = companiesMap[contact.companyId];
-        }
-
-        return Contact(
-          id: contact.id,
-          name: contact.name,
-          companyId: contact.companyId,
-          company: company,
-          designation: contact.designation,
-          mobile: contact.mobile,
-          email: contact.email,
-          createdAt: contact.createdAt,
-          updatedAt: contact.updatedAt,
-        );
-      }).toList();
-
+      final loadId = ++_loadId;
       state = state.copyWith(
-        contacts: contactsWithCompany,
+        contacts: contacts,
         isLoading: false,
         isRefreshing: false,
       );
       _lastLoadedAt = DateTime.now();
+      unawaited(_enrichContacts(contacts, loadId));
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -135,6 +102,39 @@ class ContactsNotifier extends StateNotifier<ContactsState> {
         error: asyncLoadError(e),
       );
     }
+  }
+
+  Future<void> _enrichContacts(List<Contact> contacts, int loadId) async {
+    final companyIds = <String>{
+      for (final contact in contacts)
+        if (contact.companyId != null) contact.companyId!,
+    };
+    if (companyIds.isEmpty) return;
+    Map<String, Company> companiesMap = {};
+    try {
+      companiesMap = await _companyRepository.getCompaniesByIds(
+        companyIds.toList(),
+      );
+    } catch (_) {
+      return;
+    }
+    if (loadId != _loadId) return;
+    state = state.copyWith(
+      contacts: [
+        for (final contact in contacts)
+          Contact(
+            id: contact.id,
+            name: contact.name,
+            companyId: contact.companyId,
+            company: companiesMap[contact.companyId] ?? contact.company,
+            designation: contact.designation,
+            mobile: contact.mobile,
+            email: contact.email,
+            createdAt: contact.createdAt,
+            updatedAt: contact.updatedAt,
+          ),
+      ],
+    );
   }
 
   void setSearchQuery(String? query) {

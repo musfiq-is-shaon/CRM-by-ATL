@@ -17,14 +17,12 @@ import '../../providers/rbac_prefetch.dart';
 import '../../providers/rbac_provider.dart'
     show rbacProvider, RbacState, RbacLoadStatus, rbacAccessDigestProvider;
 import '../../providers/auth_provider.dart';
-import '../../providers/lunch_provider.dart';
 import '../../providers/sale_provider.dart';
-import '../../providers/shift_provider.dart';
 import '../../providers/task_provider.dart';
-import '../attendance/attendance_hub_page.dart';
 import '../dashboard/dashboard_page.dart';
 import '../expenses/expenses_list_page.dart';
 import '../lunch/lunch_hub_page.dart';
+import '../tasks/tasks_list_page.dart';
 import '../../widgets/offline_banner.dart';
 import '../../widgets/floating_pill_nav.dart';
 import '../../widgets/app_motion.dart';
@@ -68,8 +66,8 @@ class ShellPage extends ConsumerStatefulWidget {
 class _ShellPageState extends ConsumerState<ShellPage>
     with WidgetsBindingObserver {
   static const _kDashboard = 'dashboard';
-  static const _kAttendance = 'attendance';
   static const _kLunch = 'lunch';
+  static const _kTasks = 'tasks';
   static const _kExpenses = 'expenses';
   static const _kMore = 'more';
 
@@ -322,16 +320,15 @@ class _ShellPageState extends ConsumerState<ShellPage>
       if (condition) ids.add(id);
     }
 
-    final showAttendance = jwtGlobalAdmin ||
-        (me != null &&
-            (me.hasNav(RbacPageKey.attendance) || me.hasNav(RbacPageKey.hr)));
     final showLunch =
         jwtGlobalAdmin || (me != null && me.hasNav(RbacPageKey.lunch));
+    final showTasks =
+        jwtGlobalAdmin || (me != null && me.hasNav(RbacPageKey.tasks));
     final showExpenses =
         jwtGlobalAdmin || (me != null && me.hasNav(RbacPageKey.expenses));
 
-    addIf(showAttendance, _kAttendance);
     addIf(showLunch, _kLunch);
+    addIf(showTasks, _kTasks);
     addIf(showExpenses, _kExpenses);
 
     ids.add(_kMore);
@@ -343,12 +340,12 @@ class _ShellPageState extends ConsumerState<ShellPage>
       switch (id) {
         case _kDashboard:
           return DashboardPage();
-        case _kAttendance:
-          return const AttendanceHubPage();
         case _kLunch:
           return const LunchHubPage();
+        case _kTasks:
+          return const TasksListPage();
         case _kExpenses:
-          return ExpensesListPage();
+          return const ExpensesListPage();
         case _kMore:
           return MorePage();
         default:
@@ -386,17 +383,17 @@ class _ShellPageState extends ConsumerState<ShellPage>
             selectedIcon: Icons.dashboard,
             label: 'Dashboard',
           );
-        case _kAttendance:
-          return const _ShellNavItem(
-            icon: Icons.access_time_outlined,
-            selectedIcon: Icons.access_time_filled,
-            label: 'Attendance',
-          );
         case _kLunch:
           return const _ShellNavItem(
             icon: Icons.lunch_dining_outlined,
             selectedIcon: Icons.lunch_dining,
             label: 'Lunch',
+          );
+        case _kTasks:
+          return const _ShellNavItem(
+            icon: Icons.checklist_outlined,
+            selectedIcon: Icons.checklist,
+            label: 'Tasks',
           );
         case _kExpenses:
           return const _ShellNavItem(
@@ -461,33 +458,9 @@ class _ShellPageState extends ConsumerState<ShellPage>
       return;
     }
 
-    if (id == _kLunch) {
-      final loaded = ref.read(loadedTabsProvider);
-      if (!loaded.contains(id)) {
-        // First visit: bootstrap only (includes today polls). Avoid overlapping
-        // loadTodayPolls that share _todayPollsRequestId and discard winners.
-        ref.read(loadedTabsProvider.notifier).update((s) => {...s, id});
-        unawaited(ref.read(lunchProvider.notifier).bootstrapUser());
-      } else {
-        // Later visits: silent refresh so remote reopen/close shows up.
-        unawaited(ref.read(lunchProvider.notifier).loadTodayPolls(silent: true));
-      }
-      return;
-    }
-
     final loaded = ref.read(loadedTabsProvider);
     if (loaded.contains(id)) return;
-
     ref.read(loadedTabsProvider.notifier).update((s) => {...s, id});
-
-    switch (id) {
-      case _kAttendance:
-        ref.read(attendanceProvider.notifier).loadToday();
-        unawaited(ref.read(shiftProvider.notifier).loadShifts());
-        break;
-      case _kExpenses:
-        break;
-    }
   }
 
   @override

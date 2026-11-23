@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/async_load_helper.dart';
@@ -130,6 +132,7 @@ class OrdersNotifier extends StateNotifier<OrdersState> {
   final OrderRepository _orderRepository;
   final CompanyRepository _companyRepository;
   final UserRepository _userRepository;
+  int _loadId = 0;
 
   OrdersNotifier(
     this._orderRepository,
@@ -153,55 +156,13 @@ class OrdersNotifier extends StateNotifier<OrdersState> {
     }
     try {
       final orders = await _orderRepository.getOrders();
-
-      final companyIds = <String>{};
-      final userIds = <String>{};
-      for (final o in orders) {
-        if (o.companyId != null) companyIds.add(o.companyId!);
-        if (o.assignTo != null) userIds.add(o.assignTo!);
-        if (o.forwardedTo != null) userIds.add(o.forwardedTo!);
-      }
-
-      final companiesFuture = companyIds.isNotEmpty
-          ? _companyRepository.getCompaniesByIds(companyIds.toList())
-          : Future.value(<String, Company>{});
-      final usersFuture = userIds.isNotEmpty
-          ? _userRepository.getUsersByIds(userIds.toList())
-          : Future.value(<String, User>{});
-
-      final results = await Future.wait([companiesFuture, usersFuture]);
-      final companiesMap = results[0] as Map<String, Company>;
-      final usersMap = results[1] as Map<String, User>;
-
-      final enriched = orders.map((o) {
-        Company? company;
-        if (o.companyId != null && companiesMap.containsKey(o.companyId)) {
-          company = companiesMap[o.companyId];
-        }
-        User? assignUser = o.assignToUser;
-        if (assignUser == null &&
-            o.assignTo != null &&
-            usersMap.containsKey(o.assignTo)) {
-          assignUser = usersMap[o.assignTo];
-        }
-        User? fwdUser = o.forwardedToUser;
-        if (fwdUser == null &&
-            o.forwardedTo != null &&
-            usersMap.containsKey(o.forwardedTo)) {
-          fwdUser = usersMap[o.forwardedTo];
-        }
-        return o.copyWith(
-          company: company,
-          assignToUser: assignUser,
-          forwardedToUser: fwdUser,
-        );
-      }).toList();
-
+      final loadId = ++_loadId;
       state = state.copyWith(
-        orders: List<Order>.from(enriched),
+        orders: List<Order>.from(orders),
         isLoading: false,
         isRefreshing: false,
       );
+      unawaited(_enrichOrders(orders, loadId));
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -209,6 +170,46 @@ class OrdersNotifier extends StateNotifier<OrdersState> {
         error: asyncLoadError(e),
       );
     }
+  }
+
+  Future<void> _enrichOrders(List<Order> orders, int loadId) async {
+    final companyIds = <String>{};
+    final userIds = <String>{};
+    for (final o in orders) {
+      if (o.companyId != null) companyIds.add(o.companyId!);
+      if (o.assignTo != null) userIds.add(o.assignTo!);
+      if (o.forwardedTo != null) userIds.add(o.forwardedTo!);
+    }
+    if (companyIds.isEmpty && userIds.isEmpty) return;
+
+    Map<String, Company> companiesMap = {};
+    Map<String, User> usersMap = {};
+    try {
+      final results = await Future.wait([
+        companyIds.isEmpty
+            ? Future.value(<String, Company>{})
+            : _companyRepository.getCompaniesByIds(companyIds.toList()),
+        userIds.isEmpty
+            ? Future.value(<String, User>{})
+            : _userRepository.getUsersByIds(userIds.toList()),
+      ]);
+      companiesMap = results[0] as Map<String, Company>;
+      usersMap = results[1] as Map<String, User>;
+    } catch (_) {
+      return;
+    }
+    if (loadId != _loadId) return;
+
+    state = state.copyWith(
+      orders: [
+        for (final o in orders)
+          o.copyWith(
+            company: companiesMap[o.companyId] ?? o.company,
+            assignToUser: usersMap[o.assignTo] ?? o.assignToUser,
+            forwardedToUser: usersMap[o.forwardedTo] ?? o.forwardedToUser,
+          ),
+      ],
+    );
   }
 
   void setListSearch(String? search) {

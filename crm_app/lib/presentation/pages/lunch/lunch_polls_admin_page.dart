@@ -158,9 +158,7 @@ class _LunchPollsAdminPageState extends ConsumerState<LunchPollsAdminPage> {
     final today = state.adminPolls.where(_isToday).toList();
     final older = state.adminPolls.where((p) => !_isToday(p)).toList();
 
-    return Stack(
-      children: [
-        RefreshIndicator(
+    return RefreshIndicator(
           onRefresh: _load,
           child: ListView(
             padding: AppThemeColors.pagePaddingAll,
@@ -221,21 +219,10 @@ class _LunchPollsAdminPageState extends ConsumerState<LunchPollsAdminPage> {
                     ),
                 ],
               ],
-              const SizedBox(height: 88),
+              const SizedBox(height: 96),
             ],
           ),
-        ),
-        Positioned(
-          right: 16,
-          bottom: 16,
-          child: OpsCircularFab(
-            heroTag: 'lunch-create-poll',
-            tooltip: 'Create poll',
-            onPressed: _openCreatePoll,
-          ),
-        ),
-      ],
-    );
+        );
   }
 
   Widget _buildPollCard(

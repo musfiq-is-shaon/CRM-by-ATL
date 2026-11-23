@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/utils/async_load_helper.dart';
 import '../../data/models/sale_model.dart';
@@ -143,6 +145,7 @@ class SalesNotifier extends StateNotifier<SalesState> {
   final SaleRepository _saleRepository;
   final CompanyRepository _companyRepository;
   final UserRepository _userRepository;
+  int _loadId = 0;
 
   SalesNotifier(
     this._saleRepository,
@@ -170,56 +173,13 @@ class SalesNotifier extends StateNotifier<SalesState> {
         companyId: state.listCompanyId,
         category: state.listCategory,
       );
-
-      final companyIds = <String>{};
-      final userIds = <String>{};
-
-      for (final sale in sales) {
-        if (sale.companyId != null) {
-          companyIds.add(sale.companyId!);
-        }
-        if (sale.createdByUserId != null) {
-          userIds.add(sale.createdByUserId!);
-        }
-      }
-
-      final companiesFuture = companyIds.isNotEmpty
-          ? _companyRepository.getCompaniesByIds(companyIds.toList())
-          : Future.value(<String, Company>{});
-      final usersFuture = userIds.isNotEmpty
-          ? _userRepository.getUsersByIds(userIds.toList())
-          : Future.value(<String, User>{});
-
-      final List<dynamic> results = await Future.wait([
-        companiesFuture,
-        usersFuture,
-      ]);
-
-      final companiesMap = results[0] as Map<String, Company>;
-      final usersMap = results[1] as Map<String, User>;
-
-      final salesWithData = sales.map((sale) {
-        Company? company;
-        User? user;
-
-        if (sale.companyId != null &&
-            companiesMap.containsKey(sale.companyId)) {
-          company = companiesMap[sale.companyId];
-        }
-
-        if (sale.createdByUserId != null &&
-            usersMap.containsKey(sale.createdByUserId)) {
-          user = usersMap[sale.createdByUserId];
-        }
-
-        return sale.copyWith(company: company, createdByUser: user);
-      }).toList();
-
+      final loadId = ++_loadId;
       state = state.copyWith(
-        sales: List<Sale>.from(salesWithData),
+        sales: List<Sale>.from(sales),
         isLoading: false,
         isRefreshing: false,
       );
+      unawaited(_enrichSales(sales, loadId));
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -227,6 +187,44 @@ class SalesNotifier extends StateNotifier<SalesState> {
         error: asyncLoadError(e),
       );
     }
+  }
+
+  Future<void> _enrichSales(List<Sale> sales, int loadId) async {
+    final companyIds = <String>{};
+    final userIds = <String>{};
+    for (final sale in sales) {
+      if (sale.companyId != null) companyIds.add(sale.companyId!);
+      if (sale.createdByUserId != null) userIds.add(sale.createdByUserId!);
+    }
+    if (companyIds.isEmpty && userIds.isEmpty) return;
+
+    Map<String, Company> companiesMap = {};
+    Map<String, User> usersMap = {};
+    try {
+      final results = await Future.wait([
+        companyIds.isEmpty
+            ? Future.value(<String, Company>{})
+            : _companyRepository.getCompaniesByIds(companyIds.toList()),
+        userIds.isEmpty
+            ? Future.value(<String, User>{})
+            : _userRepository.getUsersByIds(userIds.toList()),
+      ]);
+      companiesMap = results[0] as Map<String, Company>;
+      usersMap = results[1] as Map<String, User>;
+    } catch (_) {
+      return;
+    }
+    if (loadId != _loadId) return;
+
+    state = state.copyWith(
+      sales: [
+        for (final sale in sales)
+          sale.copyWith(
+            company: companiesMap[sale.companyId] ?? sale.company,
+            createdByUser: usersMap[sale.createdByUserId] ?? sale.createdByUser,
+          ),
+      ],
+    );
   }
 
   /// Updates server-side search and reloads (`GET /api/sales?search=`).

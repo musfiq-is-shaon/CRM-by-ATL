@@ -107,10 +107,13 @@ class _LunchOrderSummaryPageState extends ConsumerState<LunchOrderSummaryPage> {
       await _bootstrap();
       return;
     }
-    await ref.read(lunchProvider.notifier).loadTodayPolls(silent: true);
-    await ref
-        .read(lunchProvider.notifier)
-        .loadOrderSummary(pollId, silent: ref.read(lunchProvider).orderSummary != null);
+    await Future.wait([
+      ref.read(lunchProvider.notifier).loadTodayPolls(silent: true),
+      ref.read(lunchProvider.notifier).loadOrderSummary(
+            pollId,
+            silent: ref.read(lunchProvider).orderSummary != null,
+          ),
+    ]);
   }
 
   @override

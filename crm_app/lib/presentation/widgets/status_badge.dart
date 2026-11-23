@@ -28,7 +28,7 @@ abstract final class StatusInk {
 
 class StatusBadge extends StatelessWidget {
   final String status;
-  final String type; // 'task', 'sale', 'category', 'expense', or 'leave'
+  final String type; // 'task', 'sale', 'category', 'expense', 'leave', or 'approval'
 
   /// Shorter chip for dense rows such as the recent-task stack.
   final bool compact;
@@ -134,6 +134,23 @@ class StatusBadge extends StatelessWidget {
           default:
             return StatusTone.muted;
         }
+      case 'approval':
+        final key = status.toLowerCase();
+        if (key.contains('approv') || key == 'accepted' || key == 'paid') {
+          return StatusTone.good;
+        }
+        if (key.contains('reject') ||
+            key.contains('cancel') ||
+            key.contains('declin')) {
+          return StatusTone.bad;
+        }
+        if (key.contains('pending') ||
+            key.contains('submit') ||
+            key == 'draft' ||
+            key == 'sent') {
+          return StatusTone.warn;
+        }
+        return StatusTone.muted;
       default:
         return StatusTone.muted;
     }

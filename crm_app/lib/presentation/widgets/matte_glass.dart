@@ -165,7 +165,7 @@ class GlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = forceDark || Theme.of(context).brightness == Brightness.dark;
-    final fill = androidSkipsLiveBlur
+    final fill = skipsLiveBlur
         ? (dark ? const Color(0xF2141210) : Colors.white.withValues(alpha: 0.94))
         : (dark
             ? const Color(0xD0141210)

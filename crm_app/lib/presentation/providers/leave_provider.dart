@@ -222,8 +222,10 @@ class LeaveNotifier extends StateNotifier<LeaveState> {
 
   /// Ensures [reportingInfo] is loaded before [loadLeaves] when using team scope.
   Future<void> bootstrapList() async {
-    await loadReportingInfo();
-    await loadLeaves();
+    await Future.wait([
+      loadReportingInfo(),
+      loadLeaves(),
+    ]);
   }
 
   Future<void> loadTypes() async {

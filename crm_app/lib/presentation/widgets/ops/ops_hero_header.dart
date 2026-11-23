@@ -122,17 +122,22 @@ class _HeroFrameState extends State<_HeroFrame> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              widget.title,
-                              style: AppTypography.screenTitle(context)
-                                  ?.copyWith(
-                                color: fg,
-                                fontSize: 28,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: -0.4,
-                                height: widget.titleUnder != null ? 1 : null,
+                            Flexible(
+                              child: Text(
+                                widget.title,
+                                softWrap: true,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.screenTitle(context)
+                                    ?.copyWith(
+                                  color: fg,
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -0.4,
+                                  height: widget.titleUnder != null ? 1 : null,
+                                ),
                               ),
                             ),
                             if (widget.titleBeside != null)

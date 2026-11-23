@@ -8,7 +8,7 @@ extension ApprovalKindLabel on ApprovalKind {
         ApprovalKind.quote => 'Quote',
         ApprovalKind.invoice => 'Invoice',
         ApprovalKind.bill => 'Bill',
-        ApprovalKind.purchaseOrder => 'Purchase order',
+        ApprovalKind.purchaseOrder => 'PO',
       };
 }
 
@@ -24,29 +24,39 @@ class ApprovalLine {
     required this.title,
     this.meta,
     this.note,
+    this.details,
     this.vendor,
     this.account,
     this.qty,
     this.buying,
     this.rate,
     this.vat,
+    this.totalBuying,
     this.amount,
+    this.unitGp,
     this.gp,
     this.extra,
+    this.cells = const [],
   });
 
   final String title;
   final String? meta;
   final String? note;
+  final String? details;
   final String? vendor;
   final String? account;
   final String? qty;
   final String? buying;
   final String? rate;
   final String? vat;
+  final String? totalBuying;
   final String? amount;
+  final String? unitGp;
   final String? gp;
   final String? extra;
+
+  /// Scalar fields from the line, in the order the backend sent them.
+  final List<ApprovalFact> cells;
 }
 
 class ApprovalDocument {
@@ -69,9 +79,13 @@ class ApprovalDocument {
     this.salesperson,
     this.address,
     this.prospect,
+    this.vendor,
     this.currency,
+    this.totalBuying,
+    this.totalSelling,
     this.subtotal,
     this.discount,
+    this.discountPercent,
     this.vatPercent,
     this.vatAmount,
     this.totalGp,
@@ -95,9 +109,13 @@ class ApprovalDocument {
   final String? salesperson;
   final String? address;
   final String? prospect;
+  final String? vendor;
   final String? currency;
+  final String? totalBuying;
+  final String? totalSelling;
   final String? subtotal;
   final String? discount;
+  final String? discountPercent;
   final String? vatPercent;
   final String? vatAmount;
   final String? totalGp;
@@ -180,6 +198,26 @@ class ApprovalDocument {
         !_isTerminalStatus(status)) {
       status = 'pending_approval';
     }
+    final currency = _currencyCode(source);
+    final parsed = _lines(source, currency);
+    final subtotalNumber =
+        _firstNum(source, const ['subTotal', 'subtotal']) ?? parsed.sellingSum;
+    final discountParts = _headerDiscount(source, currency);
+    final discountMoney = discountParts.money ??
+        _discountMoneyFromPercent(
+          discountParts.percent,
+          subtotalNumber,
+          currency,
+        ) ??
+        parsed.totalDiscount;
+    final vatParts = _headerVat(source, currency);
+    final discountNumber = _moneyNumber(discountMoney);
+    final vatBasis = subtotalNumber == null
+        ? null
+        : subtotalNumber - (discountNumber ?? 0);
+    final vatMoney = _nonzeroMoney(vatParts.money) ??
+        _discountMoneyFromPercent(vatParts.percent, vatBasis, currency) ??
+        parsed.totalVat;
     return ApprovalDocument(
       kind: kind,
       id: _firstString(source, const [
@@ -211,13 +249,16 @@ class ApprovalDocument {
         'code',
       ]),
       status: status,
-      party: _party(source),
+      party: kind == ApprovalKind.bill || kind == ApprovalKind.purchaseOrder
+          ? _customerName(source)
+          : _party(source),
+      vendor: _vendorName(source) ?? _lineVendor(parsed.lines),
       amount: _amount(source),
       dateLabel: _dateLabel(source),
       notes: _notes(source),
       facts: _facts(source, kind),
-      lines: _lines(source, _currencyCode(source)),
-      dueLabel: _dueLabel(source),
+      lines: parsed.lines,
+      dueLabel: _dueLabel(source, kind),
       terms: _shortTerms(source),
       termsBody: _termsBody(source),
       subject: _optionalText(source, const ['subject']),
@@ -225,24 +266,26 @@ class ApprovalDocument {
       salesperson: _salesperson(source),
       address: _address(source),
       prospect: _prospect(source),
-      currency: _currencyCode(source),
-      subtotal: _moneyField(source, const ['subTotal', 'subtotal'], _currencyCode(source)),
-      discount: _moneyField(
-        source,
-        const ['discountAmount', 'discount'],
-        _currencyCode(source),
-      ),
-      vatPercent: _percentField(source, const ['vatPercent', 'taxPercent']),
-      vatAmount: _moneyField(
-        source,
-        const ['vatAmount', 'taxAmount', 'tax'],
-        _currencyCode(source),
-      ),
+      currency: currency,
+      totalBuying: _moneyField(
+            source,
+            const ['totalBuyingPrice', 'totalBuying', 'buyingTotal'],
+            currency,
+          ) ??
+          parsed.totalBuying,
+      totalSelling: parsed.totalSelling,
+      subtotal: _moneyField(source, const ['subTotal', 'subtotal'], currency) ??
+          parsed.totalSelling,
+      discount: discountMoney,
+      discountPercent: discountParts.percent,
+      vatPercent: vatParts.percent,
+      vatAmount: vatMoney,
       totalGp: _moneyField(
-        source,
-        const ['totalGp', 'totalGP', 'grossProfit'],
-        _currencyCode(source),
-      ),
+            source,
+            const ['totalGp', 'totalGP', 'grossProfit'],
+            currency,
+          ) ??
+          parsed.totalGp,
     );
   }
 }
@@ -413,6 +456,54 @@ String? _party(Map<String, dynamic> json) {
   return null;
 }
 
+String? _customerName(Map<String, dynamic> json) {
+  final direct = _firstString(json, const [
+    'customerName',
+    'customer_name',
+    'clientName',
+    'client_name',
+    'companyName',
+    'company_name',
+    'partyName',
+    'party_name',
+  ]);
+  if (_isPartyName(direct)) return direct;
+  for (final key in const ['customer', 'client', 'company', 'party']) {
+    final name = _nestedName(json[key]);
+    if (_isPartyName(name)) return name;
+  }
+  final sale = json['sale'];
+  if (sale is Map) {
+    return _customerName(Map<String, dynamic>.from(sale));
+  }
+  return null;
+}
+
+String? _vendorName(Map<String, dynamic> json) {
+  final direct = _firstString(json, const [
+    'vendorName',
+    'vendor_name',
+    'supplierName',
+    'supplier_name',
+    'payeeName',
+    'payee_name',
+  ]);
+  if (_isPartyName(direct)) return direct;
+  for (final key in const ['vendor', 'supplier', 'payee']) {
+    final name = _nestedName(json[key]);
+    if (_isPartyName(name)) return name;
+  }
+  return null;
+}
+
+String? _lineVendor(List<ApprovalLine> lines) {
+  for (final line in lines) {
+    final name = line.vendor?.trim() ?? '';
+    if (_isPartyName(name)) return name;
+  }
+  return null;
+}
+
 String? _partyName(Map<String, dynamic> json) {
   final direct = _firstString(json, const [
     'companyName',
@@ -573,7 +664,15 @@ Iterable<String> _notePieces(dynamic value) sync* {
   if (text.isNotEmpty) yield text;
 }
 
-List<ApprovalLine> _lines(Map<String, dynamic> json, String? currency) {
+({
+  List<ApprovalLine> lines,
+  String? totalBuying,
+  String? totalSelling,
+  String? totalGp,
+  String? totalDiscount,
+  String? totalVat,
+  num? sellingSum,
+}) _lines(Map<String, dynamic> json, String? currency) {
   List<dynamic>? raw;
   for (final key in const [
     'items',
@@ -591,13 +690,33 @@ List<ApprovalLine> _lines(Map<String, dynamic> json, String? currency) {
       break;
     }
   }
-  if (raw == null) return const [];
+  if (raw == null) {
+    return (
+      lines: const <ApprovalLine>[],
+      totalBuying: null,
+      totalSelling: null,
+      totalGp: null,
+      totalDiscount: null,
+      totalVat: null,
+      sellingSum: null,
+    );
+  }
   final lines = <ApprovalLine>[];
+  num buyingSum = 0;
+  num sellingSum = 0;
+  num gpSum = 0;
+  num discountSum = 0;
+  num vatSum = 0;
+  var hasBuying = false;
+  var hasSelling = false;
+  var hasGp = false;
+  var hasDiscount = false;
+  var hasVat = false;
   for (final entry in raw) {
     if (entry is! Map) continue;
     final item = Map<String, dynamic>.from(entry);
     final nestedItem = _nestedName(item['item'] ?? item['product']);
-    final description = _plain(item['description'] ?? item['particular']);
+    final description = _lineDetails(item);
     final title = _firstNonEmpty([
       nestedItem,
       description,
@@ -618,41 +737,115 @@ List<ApprovalLine> _lines(Map<String, dynamic> json, String? currency) {
     final account = _firstNonEmpty([
       _nestedName(item['account']),
       _plain(item['accountName']),
+      _nestedName(item['expenseAccount']),
       _plain(item['expenseAccount']),
+      _nestedName(item['chartOfAccount']),
+      _plain(item['accountTitle']),
     ]);
-    final qty = _qtyLabel(item);
-    final buying = _moneyOf(
-      item['unitBuyingPrice'] ?? item['unitBuying'] ?? item['buyingPrice'],
-      currency,
-    );
-    final rate = _moneyOf(
-      item['unitSellingPrice'] ??
-          item['unitSelling'] ??
-          item['unitPrice'] ??
-          item['rate'] ??
-          item['price'],
-      currency,
-    );
-    final vat = _percentOf(item['vatPercent'] ?? item['vat'] ?? item['taxPercent']);
-    final amount = _moneyOf(
-      item['lineTotal'] ??
-          item['totalSelling'] ??
-          item['amount'] ??
-          item['total'] ??
-          item['lineAmount'],
-      currency,
-    );
-    final gp = _moneyOf(
-      item['totalGp'] ?? item['totalGP'] ?? item['unitGp'] ?? item['profitPerUnit'],
-      currency,
-    );
+    final qtyNumber = _firstNum(item, const ['quantity', 'qty']);
+    final unitBuyingNumber = _firstNum(item, const [
+      'unitBuyingPrice',
+      'unitBuying',
+      'buyingPrice',
+      'unitCost',
+      'costPrice',
+    ]);
+    final unitSellingNumber = _firstNum(item, const [
+      'unitSellingPrice',
+      'unitSelling',
+      'unitPrice',
+      'sellingPrice',
+      'rate',
+      'price',
+    ]);
+    final totalBuyingNumber = _firstNum(item, const [
+          'totalBuyingPrice',
+          'totalBuying',
+          'buyingTotal',
+          'lineBuying',
+          'totalCost',
+        ]) ??
+        (qtyNumber != null && unitBuyingNumber != null
+            ? qtyNumber * unitBuyingNumber
+            : null);
+    final totalSellingNumber = _firstNum(item, const [
+          'totalSellingPrice',
+          'totalSelling',
+          'lineTotal',
+          'sellingTotal',
+          'lineAmount',
+          'amount',
+          'total',
+        ]) ??
+        (qtyNumber != null && unitSellingNumber != null
+            ? qtyNumber * unitSellingNumber
+            : null);
+    final unitGpNumber = _firstNum(item, const [
+          'unitGp',
+          'unitGP',
+          'profitPerUnit',
+          'gpPerUnit',
+          'unitProfit',
+        ]) ??
+        (unitSellingNumber != null && unitBuyingNumber != null
+            ? unitSellingNumber - unitBuyingNumber
+            : null);
+    final totalGpNumber = _firstNum(item, const [
+          'totalGp',
+          'totalGP',
+          'lineTotalGp',
+          'totalProfit',
+        ]) ??
+        (unitGpNumber != null && qtyNumber != null
+            ? unitGpNumber * qtyNumber
+            : null);
+    if (totalBuyingNumber != null) {
+      buyingSum += totalBuyingNumber;
+      hasBuying = true;
+    }
+    if (totalSellingNumber != null) {
+      sellingSum += totalSellingNumber;
+      hasSelling = true;
+    }
+    if (totalGpNumber != null) {
+      gpSum += totalGpNumber;
+      hasGp = true;
+    }
+    final lineDiscount = _lineDiscountAmount(item);
+    if (lineDiscount != null && lineDiscount != 0) {
+      discountSum += lineDiscount;
+      hasDiscount = true;
+    }
+    final lineVat = _lineVatAmount(item, totalSellingNumber, currency);
+    if (lineVat != null && lineVat != 0) {
+      vatSum += lineVat;
+      hasVat = true;
+    }
+    final qty = qtyNumber == null
+        ? null
+        : (qtyNumber == qtyNumber.roundToDouble()
+            ? qtyNumber.toInt().toString()
+            : qtyNumber.toString());
+    final buying = _moneyOf(unitBuyingNumber, currency);
+    final rate = _moneyOf(unitSellingNumber, currency);
+    final vat = _lineVat(item, currency);
+    final totalBuying = _moneyOf(totalBuyingNumber, currency);
+    final amount = _moneyOf(totalSellingNumber, currency);
+    final unitGp = _moneyOf(unitGpNumber, currency);
+    final gp = _moneyOf(totalGpNumber, currency);
     final extra = _lineExtra(item);
     final meta = _lineMeta(item);
+    final cells = _lineCells(item);
     if (title == null &&
-        note == null &&
         vendor == null &&
-        account == null &&
-        meta == null) {
+        qty == null &&
+        buying == null &&
+        rate == null &&
+        vat == null &&
+        totalBuying == null &&
+        amount == null &&
+        unitGp == null &&
+        gp == null) {
       continue;
     }
     lines.add(
@@ -660,19 +853,131 @@ List<ApprovalLine> _lines(Map<String, dynamic> json, String? currency) {
         title: title ?? 'Item',
         meta: meta,
         note: note,
+        details: description,
         vendor: vendor,
         account: account,
         qty: qty,
         buying: buying,
         rate: rate,
         vat: vat,
+        totalBuying: totalBuying,
         amount: amount,
+        unitGp: unitGp,
         gp: gp,
         extra: extra,
+        cells: cells,
       ),
     );
   }
-  return lines;
+  return (
+    lines: lines,
+    totalBuying: hasBuying ? _moneyOf(buyingSum, currency) : null,
+    totalSelling: hasSelling ? _moneyOf(sellingSum, currency) : null,
+    totalGp: hasGp ? _moneyOf(gpSum, currency) : null,
+    totalDiscount: hasDiscount ? _moneyOf(discountSum, currency) : null,
+    totalVat: hasVat ? _moneyOf(vatSum, currency) : null,
+    sellingSum: hasSelling ? sellingSum : null,
+  );
+}
+
+String? _lineDetails(Map<String, dynamic> item) {
+  String? read(dynamic value) {
+    if (value == null || value is num || value is bool) return null;
+    if (value is Map) {
+      final map = Map<String, dynamic>.from(value);
+      return _firstNonEmpty([
+        read(map['details']),
+        read(map['detail']),
+        read(map['description']),
+        read(map['particular']),
+        read(map['particulars']),
+        read(map['name']),
+        read(map['itemName']),
+        read(map['title']),
+        read(map['label']),
+      ]);
+    }
+    final text = _factValue('details', value)?.trim() ?? '';
+    if (text.isEmpty || text == 'None') return null;
+    return text;
+  }
+
+  return _firstNonEmpty([
+    read(item['details']),
+    read(item['detail']),
+    read(item['description']),
+    read(item['particular']),
+    read(item['particulars']),
+    read(item['itemDetails']),
+    read(item['lineDetails']),
+    read(item['itemDescription']),
+    read(item['productDescription']),
+    read(item['narration']),
+    read(item['memo']),
+    read(item['specification']),
+    read(item['item']),
+    read(item['product']),
+    read(item['name']),
+    read(item['itemName']),
+    read(item['title']),
+    read(item['productName']),
+  ]);
+}
+
+num? _firstNum(Map<String, dynamic> json, List<String> keys) {
+  for (final key in keys) {
+    if (!json.containsKey(key)) continue;
+    final number = _asNum(json[key]);
+    if (number != null) return number;
+  }
+  return null;
+}
+
+String? _lineVat(Map<String, dynamic> item, String? currency) {
+  final percent = _percentOf(item['vatPercent'] ?? item['taxPercent']);
+  if (percent != null) return percent;
+  final amount = _moneyOf(item['vatAmount'] ?? item['taxAmount'], currency);
+  if (amount != null) return amount;
+  final vat = item['vat'] ?? item['tax'];
+  final number = _asNum(vat);
+  if (number == null) return _plain(vat);
+  if (number.abs() <= 100) return _percentOf(number);
+  return _moneyOf(number, currency);
+}
+
+List<ApprovalFact> _lineCells(Map<String, dynamic> item) {
+  final cells = <ApprovalFact>[];
+
+  void add(String label, String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty || text == 'None') return;
+    if (cells.any((cell) => cell.label == label && cell.value == text)) return;
+    cells.add(ApprovalFact(label: label, value: text));
+  }
+
+  void walk(String? prefix, Map<String, dynamic> map) {
+    for (final entry in map.entries) {
+      if (_skipLineCell(entry.key) || entry.value == null) continue;
+      final label = prefix == null
+          ? _humanKey(entry.key)
+          : '$prefix ${_humanKey(entry.key)}';
+      final value = entry.value;
+      if (value is Map) {
+        walk(label, Map<String, dynamic>.from(value));
+        continue;
+      }
+      add(label, _factValue(entry.key, value));
+    }
+  }
+
+  walk(null, item);
+  return cells;
+}
+
+bool _skipLineCell(String key) {
+  final lower = key.toLowerCase();
+  if (lower == 'password' || lower == 'token') return true;
+  return lower == 'id' || lower == '_id' || lower.endsWith('id');
 }
 
 String? _lineMeta(Map<String, dynamic> item) {
@@ -1069,7 +1374,12 @@ String? _nestedName(dynamic value) {
   if (value is Map) {
     return _firstNonEmpty([
       _plain(value['name']),
+      _plain(value['vendorName']),
+      _plain(value['supplierName']),
       _plain(value['companyName']),
+      _plain(value['businessName']),
+      _plain(value['legalName']),
+      _plain(value['tradeName']),
       _plain(value['displayName']),
       _plain(value['title']),
       _plain(value['label']),
@@ -1091,8 +1401,24 @@ String? _currencyCode(Map<String, dynamic> json) {
   return code;
 }
 
-String? _dueLabel(Map<String, dynamic> json) {
-  final raw = _firstString(json, const ['dueDate', 'validUntil']);
+String? _dueLabel(Map<String, dynamic> json, ApprovalKind kind) {
+  final keys = <String>[
+    'dueDate',
+    'due_date',
+    'paymentDueDate',
+    'payment_due_date',
+    if (kind == ApprovalKind.invoice) 'invoiceDueDate',
+    if (kind == ApprovalKind.purchaseOrder) ...const [
+      'deliveryDate',
+      'delivery_date',
+      'expectedDeliveryDate',
+      'expectedDelivery',
+      'requiredDate',
+    ],
+    'validUntil',
+    'valid_until',
+  ];
+  final raw = _firstString(json, keys);
   if (raw.isEmpty) return null;
   final parsed = DateTime.tryParse(raw);
   if (parsed == null) return raw;
@@ -1186,6 +1512,326 @@ String? _blockText(dynamic value) {
   return _plain(value);
 }
 
+({String? money, String? percent}) _headerDiscount(
+  Map<String, dynamic> json,
+  String? currency, {
+  bool nested = false,
+}) {
+  final raw = json['discount'];
+  if (raw is Map && !nested) {
+    return _headerDiscount(
+      Map<String, dynamic>.from(raw),
+      currency,
+      nested: true,
+    );
+  }
+
+  final kind = _discountKind(json, nested: nested);
+  final amount = _statedDiscountAmount(json, currency);
+  final percent = _statedDiscountPercent(json, nested: nested);
+
+  if (kind == _DiscountKind.percent) {
+    return _percentAsMoney(
+      percent ??
+          _percentOf(raw) ??
+          _percentOf(json['discountValue']) ??
+          _percentOf(json['value']) ??
+          _percentOf(json['rate']),
+    );
+  }
+  if (kind == _DiscountKind.amount) {
+    return (
+      money: amount ?? _currencyAmount(raw, currency) ??
+          _currencyAmount(json['discountValue'], currency),
+      percent: null,
+    );
+  }
+
+  if (percent != null) {
+    final sameNumber = amount != null && _asNum(amount) == _asNum(percent);
+    if (amount != null && !sameNumber) {
+      return (money: amount, percent: percent);
+    }
+    return _percentAsMoney(percent);
+  }
+
+  final loose = raw ?? json['discountValue'] ?? (nested ? json['value'] : null);
+  if (_isPercentText(loose)) {
+    return _percentAsMoney(_percentOf(loose));
+  }
+  final looseNumber = _asNum(loose);
+  if (looseNumber != null) {
+    if (amount != null || _isMoneyText(loose)) {
+      return (money: amount ?? _currencyAmount(loose, currency), percent: null);
+    }
+    if (looseNumber.abs() <= 100) {
+      return _percentAsMoney(_percentOf(looseNumber));
+    }
+    return (money: _currencyAmount(looseNumber, currency), percent: null);
+  }
+  if (amount != null) return (money: amount, percent: null);
+  return (money: null, percent: null);
+}
+
+enum _DiscountKind { percent, amount, unknown }
+
+_DiscountKind _discountKind(
+  Map<String, dynamic> json, {
+  bool nested = false,
+}) {
+  final type = _firstString(json, [
+    'discountType',
+    'discount_type',
+    'discountMode',
+    'discountKind',
+    if (nested) 'type',
+  ]).toLowerCase();
+  if (type.contains('percent') || type == '%' || type == 'percentage') {
+    return _DiscountKind.percent;
+  }
+  if (type.contains('amount') ||
+      type.contains('fixed') ||
+      type.contains('flat') ||
+      type == 'value') {
+    return _DiscountKind.amount;
+  }
+  for (final key in const [
+    'isPercent',
+    'isPercentage',
+    'discountIsPercent',
+    'discountInPercent',
+  ]) {
+    final value = json[key];
+    if (value is bool) {
+      return value ? _DiscountKind.percent : _DiscountKind.amount;
+    }
+    if (value is num) continue;
+    final text = _plain(value)?.toLowerCase();
+    if (text == 'true' || text == 'yes' || text == 'percent') {
+      return _DiscountKind.percent;
+    }
+    if (text == 'false' || text == 'no' || text == 'amount') {
+      return _DiscountKind.amount;
+    }
+  }
+  return _DiscountKind.unknown;
+}
+
+String? _statedDiscountAmount(Map<String, dynamic> json, String? currency) {
+  for (final key in const [
+    'discountAmount',
+    'totalDiscount',
+    'discountTotal',
+    'overallDiscount',
+    'headerDiscount',
+    'lessAmount',
+    'tradeDiscount',
+    'discount_amount',
+  ]) {
+    if (!json.containsKey(key) || _isPercentText(json[key])) continue;
+    final shown = _moneyOf(json[key], currency);
+    if (shown != null) return shown;
+  }
+  return null;
+}
+
+String? _statedDiscountPercent(
+  Map<String, dynamic> json, {
+  bool nested = false,
+}) {
+  final shown = _percentField(json, [
+    'discountPercent',
+    'discountPercentage',
+    'discount_percent',
+    'discountRate',
+    'discountInPercent',
+    if (nested) ...const ['percent', 'percentage', 'rate'],
+  ]);
+  final number = shown == null ? null : _asNum(shown);
+  if (number == null || number == 0) return null;
+  return shown;
+}
+
+String? _discountMoneyFromPercent(
+  String? percent,
+  num? basis,
+  String? currency,
+) {
+  final number = percent == null ? null : _asNum(percent);
+  if (number == null || number == 0 || basis == null) return null;
+  return _moneyOf(basis * number / 100, currency);
+}
+
+({String? money, String? percent}) _percentAsMoney(String? percent) {
+  final number = percent == null ? null : _asNum(percent);
+  if (number == null || number == 0) {
+    return (money: null, percent: null);
+  }
+  return (money: null, percent: percent);
+}
+
+bool _isPercentText(dynamic value) {
+  return value is String && value.contains('%');
+}
+
+bool _isMoneyText(dynamic value) {
+  if (value is! String) return false;
+  return value.contains(r'$') ||
+      value.contains('৳') ||
+      value.contains('€') ||
+      value.contains('£');
+}
+
+String? _currencyAmount(dynamic value, String? currency) {
+  if (_isPercentText(value)) return null;
+  return _moneyOf(value, currency);
+}
+
+num? _lineDiscountAmount(Map<String, dynamic> item) {
+  return _moneyNumber(_headerDiscount(item, null).money);
+}
+
+({String? money, String? percent}) _headerVat(
+  Map<String, dynamic> json,
+  String? currency, {
+  bool nested = false,
+}) {
+  final raw = json['vat'] ?? json['tax'];
+  if (raw is Map && !nested) {
+    return _headerVat(
+      Map<String, dynamic>.from(raw),
+      currency,
+      nested: true,
+    );
+  }
+
+  final kind = _vatKind(json, nested: nested);
+  final amount = _statedVatAmount(json, currency);
+  final percent = _statedVatPercent(json, nested: nested);
+
+  if (kind == _DiscountKind.percent) {
+    return _percentAsMoney(
+      percent ?? _percentOf(raw) ?? _percentOf(json['value']) ?? _percentOf(json['rate']),
+    );
+  }
+  if (kind == _DiscountKind.amount) {
+    return (
+      money: amount ?? _currencyAmount(raw, currency),
+      percent: null,
+    );
+  }
+  if (percent != null) {
+    final sameNumber = amount != null && _asNum(amount) == _asNum(percent);
+    if (amount != null && !sameNumber) {
+      return (money: amount, percent: percent);
+    }
+    return _percentAsMoney(percent);
+  }
+  if (_isPercentText(raw)) {
+    return _percentAsMoney(_percentOf(raw));
+  }
+  final number = _asNum(raw);
+  if (number != null) {
+    if (amount != null || _isMoneyText(raw)) {
+      return (money: amount ?? _currencyAmount(raw, currency), percent: null);
+    }
+    if (number.abs() <= 100) {
+      return _percentAsMoney(_percentOf(number));
+    }
+    return (money: _currencyAmount(number, currency), percent: null);
+  }
+  if (amount != null) return (money: amount, percent: null);
+  return (money: null, percent: null);
+}
+
+_DiscountKind _vatKind(Map<String, dynamic> json, {bool nested = false}) {
+  final type = _firstString(json, [
+    'vatType',
+    'taxType',
+    'vat_type',
+    'tax_type',
+    if (nested) 'type',
+  ]).toLowerCase();
+  if (type.contains('percent') || type == '%' || type == 'percentage') {
+    return _DiscountKind.percent;
+  }
+  if (type.contains('amount') ||
+      type.contains('fixed') ||
+      type.contains('flat') ||
+      type == 'value') {
+    return _DiscountKind.amount;
+  }
+  for (final key in const ['vatIsPercent', 'taxIsPercent', 'isPercent']) {
+    final value = json[key];
+    if (value is bool) {
+      return value ? _DiscountKind.percent : _DiscountKind.amount;
+    }
+  }
+  return _DiscountKind.unknown;
+}
+
+String? _statedVatAmount(Map<String, dynamic> json, String? currency) {
+  for (final key in const [
+    'vatAmount',
+    'taxAmount',
+    'vatTotal',
+    'totalVat',
+    'totalTax',
+    'tax_amount',
+    'vat_amount',
+  ]) {
+    if (!json.containsKey(key) || _isPercentText(json[key])) continue;
+    final shown = _moneyOf(json[key], currency);
+    if (shown != null) return shown;
+  }
+  return null;
+}
+
+String? _statedVatPercent(Map<String, dynamic> json, {bool nested = false}) {
+  final shown = _percentField(json, [
+    'vatPercent',
+    'taxPercent',
+    'vatPercentage',
+    'taxPercentage',
+    'vatRate',
+    'taxRate',
+    'vat_percent',
+    'tax_percent',
+    if (nested) ...const ['percent', 'percentage', 'rate'],
+  ]);
+  final number = shown == null ? null : _asNum(shown);
+  if (number == null || number == 0) return null;
+  return shown;
+}
+
+num? _lineVatAmount(
+  Map<String, dynamic> item,
+  num? lineTotal,
+  String? currency,
+) {
+  final resolved = _headerVat(item, currency);
+  final money = _moneyNumber(resolved.money);
+  if (money != null && money != 0) return money;
+  final percent = resolved.percent == null ? null : _asNum(resolved.percent);
+  if (percent != null && percent != 0 && lineTotal != null) {
+    return lineTotal * percent / 100;
+  }
+  return null;
+}
+
+String? _nonzeroMoney(String? money) {
+  final number = _moneyNumber(money);
+  if (number == null || number == 0) return null;
+  return money;
+}
+
+num? _moneyNumber(String? money) {
+  if (money == null || money.contains('%')) return null;
+  return _asNum(money);
+}
+
+String approvalZeroMoney(String? currency) => _moneyOf(0, currency)!;
+
 String? _moneyField(
   Map<String, dynamic> json,
   List<String> keys,
@@ -1206,18 +1852,6 @@ String? _percentField(Map<String, dynamic> json, List<String> keys) {
     if (shown != null) return shown;
   }
   return null;
-}
-
-String? _qtyLabel(Map<String, dynamic> item) {
-  final qty = item['quantity'] ?? item['qty'];
-  if (qty == null) return null;
-  final number = qty is num ? qty : num.tryParse(qty.toString());
-  if (number == null) return qty.toString();
-  final qtyText = number == number.roundToDouble()
-      ? number.toInt().toString()
-      : number.toString();
-  final unit = _plain(item['unit'] ?? item['uom']);
-  return unit == null ? qtyText : '$qtyText $unit';
 }
 
 String? _moneyOf(dynamic value, String? currency) {

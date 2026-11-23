@@ -51,7 +51,7 @@ class HelpSupportPage extends StatelessWidget {
     (
       title: 'Where are tasks, contacts, and deals?',
       body:
-          'Tasks, Sales, and Attendance are on the bottom navigation. Conveyance is the Trips tab. Contacts and companies are under More when your role allows.',
+          'Dashboard, Lunch, Tasks, and Conveyance are on the bottom navigation. Leave, Attendance, Sales, and contacts are under More when your role allows.',
     ),
     (
       title: 'Who can see my data?',

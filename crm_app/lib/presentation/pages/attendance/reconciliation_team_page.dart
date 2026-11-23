@@ -98,14 +98,16 @@ class _AttendanceTeamReconciliationTabState
   Future<void> _refresh() async {
     ref.invalidate(attendanceWeekRollupProvider);
     ref.invalidate(userProfileShiftProvider);
-    await ref
-        .read(attendanceReconciliationProvider.notifier)
-        .loadTeamQueue(status: 'pending', refresh: true);
-    await ref.read(attendanceProvider.notifier).loadToday();
-    await ref.read(shiftProvider.notifier).loadShifts();
     ref.invalidate(userShiftTimingsProvider);
-    await ref.read(userShiftTimingsProvider.future);
-    await ref.read(attendanceWeekRollupProvider.future);
+    await Future.wait([
+      ref
+          .read(attendanceReconciliationProvider.notifier)
+          .loadTeamQueue(status: 'pending', refresh: true),
+      ref.read(attendanceProvider.notifier).loadToday(),
+      ref.read(shiftProvider.notifier).loadShifts(),
+      ref.read(userShiftTimingsProvider.future),
+      ref.read(attendanceWeekRollupProvider.future),
+    ]);
   }
 
   Future<void> _review(

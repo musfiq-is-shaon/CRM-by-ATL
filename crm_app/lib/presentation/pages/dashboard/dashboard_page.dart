@@ -18,8 +18,6 @@ import '../../providers/rbac_provider.dart'
         rbacMeProvider,
         rbacAccessDigestProvider,
         rbacModuleAdminProvider,
-        dashboardQuickActionSalesProvider,
-        dashboardQuickActionExpensesProvider,
         dashboardTasksModuleProvider;
 import '../../widgets/loading_widget.dart';
 import '../../widgets/error_widget.dart' as app_widgets;
@@ -27,11 +25,8 @@ import '../../widgets/status_badge.dart';
 import '../../widgets/crm_card.dart';
 import '../../widgets/matte_glass.dart';
 import '../../widgets/ops/ops.dart';
-import '../../widgets/app_motion.dart';
-import '../sales/sale_detail_page.dart';
 import '../tasks/task_detail_page.dart';
 import '../tasks/tasks_list_page.dart';
-import '../expenses/expense_form_page.dart';
 import '../attendance/widgets/today_attendance_card.dart';
 import '../../providers/attendance_provider.dart';
 import '../../providers/notifications_provider.dart';
@@ -91,10 +86,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     final tasksModuleAdmin = ref.watch(
       rbacModuleAdminProvider(RbacPageKey.tasks),
     );
-    final canSales = ref.watch(dashboardQuickActionSalesProvider);
     final canTasks = ref.watch(dashboardTasksModuleProvider);
-    final canExpenses = ref.watch(dashboardQuickActionExpensesProvider);
-    final salesLead = me?.isModuleAdmin(RbacPageKey.sales) ?? false;
     final canAttendance =
         me != null &&
         (me.hasNav(RbacPageKey.attendance) || me.hasNav(RbacPageKey.hr));
@@ -225,16 +217,6 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                           child: TodayAttendanceCardWidget(),
                         ),
                       ),
-                    SliverToBoxAdapter(
-                      child: FadeSlideIn(
-                        child: _DashboardQuickActions(
-                          canTasks: canTasks,
-                          canSales: canSales,
-                          salesLead: salesLead,
-                          canConveyance: canExpenses,
-                        ),
-                      ),
-                    ),
                     if (tasksModuleAdmin && canTasks) ...[
                       SliverToBoxAdapter(
                         child: Padding(
@@ -291,17 +273,32 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                           ),
                         )
                       else
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.xl,
-                              4,
-                              AppSpacing.xl,
-                              0,
-                            ),
-                            child: _RecentTaskStack(
-                              tasks: userFilteredTasks.take(4).toList(),
-                            ),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.xl,
+                            4,
+                            AppSpacing.xl,
+                            0,
+                          ),
+                          sliver: SliverList.separated(
+                            itemCount: userFilteredTasks.take(8).length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final task = userFilteredTasks[index];
+                              return _TaskStackCard(
+                                task: task,
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    AppPageRoute(
+                                      builder: (_) =>
+                                          TaskDetailPage(taskId: task.id),
+                                    ),
+                                  );
+                                },
+                              );
+                            },
                           ),
                         ),
                     ],
@@ -326,164 +323,11 @@ String _greetingForTimeOfDay() {
   return 'Good evening';
 }
 
-class _RecentTaskStack extends StatefulWidget {
-  const _RecentTaskStack({required this.tasks});
-
-  final List<Task> tasks;
-
-  @override
-  State<_RecentTaskStack> createState() => _RecentTaskStackState();
-}
-
-class _RecentTaskStackState extends State<_RecentTaskStack>
-    with SingleTickerProviderStateMixin {
-  int _index = 0;
-  double _drag = 0;
-  late final AnimationController _fly;
-  VoidCallback? _tick;
-
-  @override
-  void initState() {
-    super.initState();
-    _fly = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 180),
-    );
-  }
-
-  @override
-  void dispose() {
-    _fly.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didUpdateWidget(covariant _RecentTaskStack oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_index >= widget.tasks.length) _index = 0;
-  }
-
-  void _open(Task task) {
-    Navigator.push(
-      context,
-      AppPageRoute(builder: (_) => TaskDetailPage(taskId: task.id)),
-    );
-  }
-
-  void _glide(double target, {VoidCallback? onDone}) {
-    if (_tick != null) _fly.removeListener(_tick!);
-    final start = _drag;
-    _tick = () {
-      if (!mounted) return;
-      setState(() {
-        _drag = start + (target - start) * Curves.easeOut.transform(_fly.value);
-      });
-    };
-    _fly.addListener(_tick!);
-    _fly.forward(from: 0).whenComplete(() {
-      if (_tick != null) _fly.removeListener(_tick!);
-      _tick = null;
-      onDone?.call();
-    });
-  }
-
-  void _endDrag(DragEndDetails details) {
-    final width = MediaQuery.sizeOf(context).width;
-    final velocity = details.primaryVelocity ?? 0;
-    final thrown = _drag.abs() > width * 0.22 || velocity.abs() > 650;
-    if (!thrown || widget.tasks.length < 2) {
-      _glide(0);
-      return;
-    }
-    final forward = _drag < 0 || (_drag == 0 && velocity < 0);
-    _glide(forward ? -width : width, onDone: () {
-      if (!mounted) return;
-      setState(() {
-        _index = forward
-            ? (_index + 1) % widget.tasks.length
-            : (_index - 1 + widget.tasks.length) % widget.tasks.length;
-        _drag = 0;
-      });
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tasks = widget.tasks;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final depthCount = tasks.length < 3 ? tasks.length : 3;
-    return Column(
-      children: [
-        SizedBox(
-          height: 104,
-          child: Stack(
-            alignment: Alignment.bottomCenter,
-            clipBehavior: Clip.none,
-            children: [
-              for (var depth = depthCount - 1; depth >= 0; depth--)
-                _layer(tasks[(_index + depth) % tasks.length], depth),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '${_index + 1} of ${tasks.length}',
-          style: TextStyle(
-            color: ModuleCardFace.subtitle(dark),
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        if (tasks.length > 1) ...[
-          const SizedBox(height: 2),
-          Text(
-            'Swipe to see the next',
-            style: TextStyle(
-              color: ModuleCardFace.subtitle(dark),
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _layer(Task task, int depth) {
-    final front = depth == 0;
-    final width = MediaQuery.sizeOf(context).width;
-    final leave = (_drag.abs() / width).clamp(0.0, 1.0);
-    final opacity = front ? (1 - leave) : 1.0;
-    final card = Opacity(
-      opacity: opacity,
-      child: Transform.translate(
-        offset: Offset(front ? _drag : 0, -8.0 * depth),
-        child: Transform.scale(
-          scale: 1 - depth * 0.04,
-          alignment: Alignment.bottomCenter,
-          child: Transform.rotate(
-            angle: front ? _drag / 900 : 0,
-            child: _TaskStackCard(task: task),
-          ),
-        ),
-      ),
-    );
-    if (!front) return IgnorePointer(child: card);
-    return GestureDetector(
-      onHorizontalDragUpdate: (details) {
-        setState(() => _drag += details.delta.dx);
-      },
-      onHorizontalDragEnd: _endDrag,
-      onTap: () => _open(task),
-      child: card,
-    );
-  }
-}
-
 class _TaskStackCard extends StatelessWidget {
-  const _TaskStackCard({required this.task});
+  const _TaskStackCard({required this.task, required this.onTap});
 
   final Task task;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -506,6 +350,7 @@ class _TaskStackCard extends StatelessWidget {
             : '${task.remainingLabel} · ${_shortDue(due)}');
 
     return CRMCard(
+      onTap: onTap,
       backgroundColor: ModuleCardFace.face(ModuleKind.dashboard, dark),
       padding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
       child: Column(
@@ -576,145 +421,6 @@ class _TaskStackCard extends StatelessWidget {
     final hour = local.hour.toString().padLeft(2, '0');
     final minute = local.minute.toString().padLeft(2, '0');
     return '${local.day}/${local.month} $hour:$minute';
-  }
-}
-
-class _DashboardQuickActions extends StatelessWidget {
-  const _DashboardQuickActions({
-    required this.canTasks,
-    required this.canSales,
-    required this.salesLead,
-    required this.canConveyance,
-  });
-
-  final bool canTasks;
-  final bool canSales;
-  final bool salesLead;
-  final bool canConveyance;
-
-  @override
-  Widget build(BuildContext context) {
-    final actions = <_QuickActionData>[
-      if (canTasks)
-        _QuickActionData(
-          label: 'Tasks',
-          icon: Icons.task_alt_rounded,
-          onTap: () {
-            Navigator.push(
-              context,
-              AppPageRoute(
-                builder: (context) => const TasksListPage(),
-              ),
-            );
-          },
-        ),
-      if (canSales)
-        _QuickActionData(
-          label: salesLead ? 'Add lead' : 'Add deal',
-          icon: Icons.trending_up_rounded,
-          onTap: () => showOpsFormSheet(
-            context: context,
-            builder: (_) => const SaleFormPage(),
-          ),
-        ),
-      if (canConveyance)
-        _QuickActionData(
-          label: 'Add conveyance',
-          icon: Icons.receipt_long_outlined,
-          onTap: () => showOpsFormSheet(
-            context: context,
-            builder: (_) => const ExpenseFormPage(),
-          ),
-        ),
-    ];
-    if (actions.isEmpty) return const SizedBox.shrink();
-
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final cs = Theme.of(context).colorScheme;
-    final accents = [cs.primary, cs.tertiary, cs.secondary];
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.xl, 28, AppSpacing.xl, 0),
-      child: Row(
-        children: [
-          for (var i = 0; i < actions.length; i++) ...[
-            if (i > 0) const SizedBox(width: 10),
-            Expanded(
-              child: _QuickActionButton(
-                data: actions[i],
-                accent: accents[i % accents.length],
-                dark: dark,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _QuickActionData {
-  const _QuickActionData({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-}
-
-class _QuickActionButton extends StatelessWidget {
-  const _QuickActionButton({
-    required this.data,
-    required this.accent,
-    required this.dark,
-  });
-
-  final _QuickActionData data;
-  final Color accent;
-  final bool dark;
-
-  @override
-  Widget build(BuildContext context) {
-    return CRMCard(
-      onTap: data.onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
-      child: Column(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: dark ? 0.28 : 0.16),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(data.icon, color: accent, size: 22),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 16,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                data.label,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  color: DashboardCardTone.title(dark),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  height: 1.15,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 

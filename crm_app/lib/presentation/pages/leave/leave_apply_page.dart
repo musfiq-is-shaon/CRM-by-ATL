@@ -71,8 +71,8 @@ class _LeaveApplyPageState extends ConsumerState<LeaveApplyPage> {
       await Future.wait([
         ref.read(leaveProvider.notifier).loadTypes(),
         ref.read(leaveProvider.notifier).loadMyBalances(),
+        _loadExistingMyLeaves(),
       ]);
-      await _loadExistingMyLeaves();
     });
   }
 

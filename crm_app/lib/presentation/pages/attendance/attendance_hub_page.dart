@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme_colors.dart';
@@ -147,9 +149,11 @@ class _ReconciliationRequestsTabState
   Future<void> _refresh() async {
     ref.invalidate(attendanceWeekRollupProvider);
     ref.invalidate(userProfileShiftProvider);
-    await ref.read(attendanceReconciliationProvider.notifier).loadMine();
-    await ref.read(shiftProvider.notifier).loadShifts();
-    await ref.read(attendanceWeekRollupProvider.future);
+    await Future.wait([
+      ref.read(attendanceReconciliationProvider.notifier).loadMine(),
+      ref.read(shiftProvider.notifier).loadShifts(),
+      ref.read(attendanceWeekRollupProvider.future),
+    ]);
   }
 
   @override
@@ -491,10 +495,12 @@ class _AttendanceHistoryTabState extends ConsumerState<_AttendanceHistoryTab> {
   Future<void> _refresh() async {
     ref.invalidate(attendanceWeekRollupProvider);
     ref.invalidate(userProfileShiftProvider);
-    await _loadMonth(force: true);
-    await ref.read(attendanceProvider.notifier).loadToday();
-    await ref.read(shiftProvider.notifier).loadShifts();
-    await ref.read(attendanceWeekRollupProvider.future);
+    await Future.wait([
+      _loadMonth(force: true),
+      ref.read(attendanceProvider.notifier).loadToday(),
+      ref.read(shiftProvider.notifier).loadShifts(),
+      ref.read(attendanceWeekRollupProvider.future),
+    ]);
   }
 
   @override

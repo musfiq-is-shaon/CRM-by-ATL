@@ -10,7 +10,6 @@ import '../../providers/amoled_provider.dart';
 import '../../widgets/crm_card.dart';
 import '../../widgets/app_section_header.dart';
 import '../../widgets/ops/ops.dart';
-import '../../widgets/ops/ops_module_scaffold.dart';
 import '../../widgets/premium_color_picker.dart';
 
 class SettingsPage extends ConsumerWidget {

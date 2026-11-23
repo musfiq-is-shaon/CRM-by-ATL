@@ -85,10 +85,17 @@ class LunchRepository {
     return found.values.toList();
   }
 
-  Future<List<LunchPoll>> getTodayPollsHydrated({String? currentUserId}) async {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+  List<LunchPoll> _visibleTodayPolls(Map<String, LunchPoll> byId) {
+    return sortTodayPollsNewestFirst(
+      byId.values
+          .map((p) => p.resolvedForMyLunch())
+          .where((p) => p.appearsOnMyLunchCard)
+          .toList(),
+    );
+  }
 
+  /// Today's bundle only — paint My Lunch from this, then [enrichTodayPolls].
+  Future<List<LunchPoll>> fetchTodayPollsSeed() async {
     final todayResponse = await _api.get(AppConstants.lunchPollsToday);
     final bundle = LunchTodayBundle.fromJson(todayResponse.data);
 
@@ -108,37 +115,55 @@ class LunchRepository {
     for (final poll in _extractPollsFromTodayRaw(todayResponse.data)) {
       upsertRaw(poll);
     }
+    return _visibleTodayPolls(byId);
+  }
 
-    // Admin list endpoints may 403 for regular users — never block /today.
-    // One recent-active window is enough to find reactivated polls; /today
-    // already covers the current day (avoid 3× listPolls fan-out).
-    try {
-      final recentActive = await listPolls(
-        from: today.subtract(const Duration(days: 60)),
-        to: today,
-        status: 'active',
-      );
-      for (final poll in recentActive) {
-        final resolved = poll.resolvedForMyLunch();
-        if (resolved.showOnMyLunch) {
-          _upsertTodayPollById(byId, resolved.withoutMyVote());
+  /// Discovers reopened polls and fills votes after the first paint.
+  Future<List<LunchPoll>> enrichTodayPolls(
+    List<LunchPoll> seed, {
+    String? currentUserId,
+  }) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final byId = <String, LunchPoll>{};
+    for (final poll in seed) {
+      if (poll.id.isEmpty) continue;
+      _upsertTodayPollById(byId, poll.resolvedForMyLunch().withoutMyVote());
+    }
+
+    final discovery = await Future.wait<Object>([
+      () async {
+        try {
+          return await listPolls(
+            from: today.subtract(const Duration(days: 60)),
+            to: today,
+            status: 'active',
+          );
+        } catch (_) {
+          return const <LunchPoll>[];
         }
+      }(),
+      _pollIdsFromRecentNotifications(),
+    ]);
+    final recentActive = discovery[0] as List<LunchPoll>;
+    final notifIds = discovery[1] as Set<String>;
+
+    for (final poll in recentActive) {
+      final resolved = poll.resolvedForMyLunch();
+      if (resolved.showOnMyLunch) {
+        _upsertTodayPollById(byId, resolved.withoutMyVote());
       }
-    } catch (_) {}
+    }
 
     await _enrichOpenPollsForMyLunch(
       byId: byId,
       today: today,
       currentUserId: currentUserId,
-      seedPollIds: byId.keys,
+      seedPollIds: {...byId.keys, ...notifIds},
+      discoverFromNotifications: false,
     );
 
-    var polls = sortTodayPollsNewestFirst(
-      byId.values
-          .map((p) => p.resolvedForMyLunch())
-          .where((p) => p.appearsOnMyLunchCard)
-          .toList(),
-    );
+    var polls = _visibleTodayPolls(byId);
     if (polls.isEmpty) return polls;
 
     if (!_pollNeedsHydration(polls)) {
@@ -159,7 +184,9 @@ class LunchRepository {
           userId: currentUserId,
         );
       } catch (_) {}
-      if (historyVotes.isEmpty && currentUserId != null && currentUserId.isNotEmpty) {
+      if (historyVotes.isEmpty &&
+          currentUserId != null &&
+          currentUserId.isNotEmpty) {
         try {
           final all = await getVoteHistory(
             from: historyRange.$1,
@@ -183,6 +210,11 @@ class LunchRepository {
       ),
     );
     return sortTodayPollsNewestFirst(dedupeTodayPolls(hydrated));
+  }
+
+  Future<List<LunchPoll>> getTodayPollsHydrated({String? currentUserId}) async {
+    final seed = await fetchTodayPollsSeed();
+    return enrichTodayPolls(seed, currentUserId: currentUserId);
   }
 
   static bool _pollNeedsHydration(List<LunchPoll> polls) {
@@ -351,6 +383,7 @@ class LunchRepository {
     required DateTime today,
     String? currentUserId,
     Iterable<String> seedPollIds = const [],
+    bool discoverFromNotifications = true,
   }) async {
     final candidateIds = <String>{...seedPollIds};
 
@@ -362,8 +395,10 @@ class LunchRepository {
 
     // Vote history for myVote is loaded once in getTodayPollsHydrated — do not
     // duplicate a 60-day history fetch here just for id discovery.
-    for (final id in await _pollIdsFromRecentNotifications()) {
-      candidateIds.add(id);
+    if (discoverFromNotifications) {
+      for (final id in await _pollIdsFromRecentNotifications()) {
+        candidateIds.add(id);
+      }
     }
 
     if (candidateIds.isEmpty) return;

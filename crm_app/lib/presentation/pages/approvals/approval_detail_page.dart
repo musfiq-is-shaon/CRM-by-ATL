@@ -1,22 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/design_tokens.dart';
 import '../../../data/models/approval_document.dart';
 import '../../providers/approvals_provider.dart';
-import '../../widgets/app_semantic_pill.dart';
+import '../../widgets/crm_button.dart';
 import '../../widgets/crm_card.dart';
+import '../../widgets/crm_text_field.dart';
 import '../../widgets/ops/ops.dart';
 import 'approval_actions.dart';
 
-class ApprovalDetailPage extends ConsumerWidget {
+class ApprovalDetailPage extends ConsumerStatefulWidget {
   const ApprovalDetailPage({super.key, required this.document});
 
   final ApprovalDocument document;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ApprovalDetailPage> createState() => _ApprovalDetailPageState();
+}
+
+class _ApprovalDetailPageState extends ConsumerState<ApprovalDetailPage> {
+  double? _usdToBdt;
+
+  @override
+  Widget build(BuildContext context) {
+    final document = widget.document;
     final detail = ref.watch(
       approvalDetailProvider((kind: document.kind, id: document.id)),
     );
@@ -50,13 +61,27 @@ class ApprovalDetailPage extends ConsumerWidget {
                     padding: EdgeInsets.only(bottom: 8),
                     child: LinearProgressIndicator(minHeight: 2),
                   ),
-                _SummaryCard(document: shown),
+                _LeadCard(document: shown),
                 if (shown.lines.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  _LineList(document: shown),
+                  _LineTable(
+                    document: shown,
+                    rate: _usdToBdt,
+                    onRatePressed: () async {
+                      final rate = await _askUsdBdtRate(
+                        context,
+                        current: _usdToBdt,
+                      );
+                      if (rate == null || !mounted) return;
+                      setState(() => _usdToBdt = rate);
+                    },
+                  ),
                 ],
-                if ((shown.notes ?? '').trim().isNotEmpty ||
-                    (shown.termsBody ?? '').trim().isNotEmpty) ...[
+                if (_totalRows(shown).isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _PriceSummary(document: shown, rate: _usdToBdt),
+                ],
+                if (_noteText(shown).isNotEmpty) ...[
                   const SizedBox(height: 10),
                   _NotesBlock(document: shown),
                 ],
@@ -100,8 +125,8 @@ class ApprovalDetailPage extends ConsumerWidget {
   }
 }
 
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.document});
+class _LeadCard extends StatelessWidget {
+  const _LeadCard({required this.document});
 
   final ApprovalDocument document;
 
@@ -110,65 +135,44 @@ class _SummaryCard extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = ModuleCardFace.title(dark);
     final muted = ModuleCardFace.subtitle(dark);
-    final rows = _summaryRows(document);
-
+    final created = _factValue(document, 'Created by');
+    final subject = (document.subject ?? '').trim();
+    final submitted = (document.dateLabel ?? '').trim();
+    final showVendor = document.kind == ApprovalKind.bill ||
+        document.kind == ApprovalKind.purchaseOrder;
+    final showCustomer = document.kind == ApprovalKind.invoice || showVendor;
+    final customer = showCustomer ? (document.party ?? '').trim() : '';
+    final vendor = showVendor ? (document.vendor ?? '').trim() : '';
+    final due = document.kind == ApprovalKind.invoice ||
+            document.kind == ApprovalKind.bill ||
+            document.kind == ApprovalKind.purchaseOrder
+        ? (document.dueLabel ?? '').trim()
+        : '';
+    final rows = <(String, String)>[
+      if (showVendor && customer.isNotEmpty) ('Customer', customer),
+      if (submitted.isNotEmpty) ('Submitted', submitted),
+      if (due.isNotEmpty) ('Due date', due),
+      if (created != null && created.trim().isNotEmpty)
+        ('Created by', created.trim()),
+      if (!showVendor && customer.isNotEmpty) ('Customer', customer),
+      if (vendor.isNotEmpty) ('Vendor', vendor),
+      if (subject.isNotEmpty) ('Subject', subject),
+    ];
+    if (rows.isEmpty) return const SizedBox.shrink();
     return CRMCard(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              AppSemanticPill(
-                label: document.statusLabel,
-                tone: _approvalTone(document.status),
-              ),
-              const Spacer(),
-              if (document.amountLabel != null)
-                Text(
-                  document.amountLabel!,
-                  style: uiTextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: ink,
-                  ),
-                ),
-            ],
-          ),
-          if (rows.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            _FactGrid(rows: rows, ink: ink, muted: muted),
-          ],
-        ],
-      ),
+      child: _FactGrid(rows: rows, ink: ink, muted: muted),
     );
   }
 }
 
-List<(String, String)> _summaryRows(ApprovalDocument document) {
-  final personLabel = document.kind == ApprovalKind.quote ? 'KAM' : 'Sales person';
-  final prospect = (document.prospect ?? '').trim();
-  final party = (document.party ?? '').trim();
-  return [
-    if ((document.dateLabel ?? '').trim().isNotEmpty)
-      ('Date', document.dateLabel!.trim()),
-    if ((document.dueLabel ?? '').trim().isNotEmpty)
-      ('Due', document.dueLabel!.trim()),
-    if ((document.terms ?? '').trim().isNotEmpty)
-      ('Terms', document.terms!.trim()),
-    if ((document.salesperson ?? '').trim().isNotEmpty)
-      (personLabel, document.salesperson!.trim()),
-    if ((document.version ?? '').trim().isNotEmpty)
-      ('Version', document.version!.trim()),
-    if ((document.currency ?? '').trim().isNotEmpty)
-      ('Currency', document.currency!.trim()),
-    if (prospect.isNotEmpty && prospect != party) ('Prospect', prospect),
-    if ((document.subject ?? '').trim().isNotEmpty)
-      ('Subject', document.subject!.trim()),
-    if ((document.address ?? '').trim().isNotEmpty)
-      ('Address', document.address!.trim()),
-    for (final fact in document.facts) (fact.label, fact.value),
-  ];
+String? _factValue(ApprovalDocument document, String label) {
+  for (final fact in document.facts) {
+    if (fact.label == label && fact.value.trim().isNotEmpty) {
+      return fact.value;
+    }
+  }
+  return null;
 }
 
 class _FactGrid extends StatelessWidget {
@@ -282,14 +286,183 @@ class _FactCell extends StatelessWidget {
   }
 }
 
-const _indexCol = 18.0;
-const _qtyCol = 48.0;
-const _amountCol = 96.0;
+Future<double?> _askUsdBdtRate(
+  BuildContext context, {
+  double? current,
+}) {
+  final controller = TextEditingController(
+    text: current == null ? '' : _trimRate(current),
+  );
+  return showOpsFormSheet<double>(
+    context: context,
+    builder: (ctx) => ModuleScope(
+      kind: ModuleKind.leave,
+      child: _UsdRateForm(controller: controller),
+    ),
+  ).whenComplete(controller.dispose);
+}
 
-class _LineList extends StatelessWidget {
-  const _LineList({required this.document});
+class _UsdRateForm extends StatefulWidget {
+  const _UsdRateForm({required this.controller});
+
+  final TextEditingController controller;
+
+  @override
+  State<_UsdRateForm> createState() => _UsdRateFormState();
+}
+
+class _UsdRateFormState extends State<_UsdRateForm> {
+  String? _error;
+
+  void _apply() {
+    final rate = double.tryParse(widget.controller.text.trim());
+    if (rate == null || rate <= 0) {
+      setState(() => _error = 'Enter how many BDT equal 1 USD');
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context).pop(rate);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = ModuleCardFace.title(dark);
+    final muted = ModuleCardFace.subtitle(dark);
+    final bar = ModuleCardFace.face(ModuleKind.leave, dark);
+    return Material(
+      color: bar,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Close',
+                  onPressed: () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    Navigator.of(context).maybePop();
+                  },
+                  icon: Icon(Icons.close_rounded, color: ink),
+                ),
+                Expanded(
+                  child: Text(
+                    'USD to BDT',
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+              child: Text(
+                '1 USD = ? BDT',
+                style: TextStyle(color: muted, fontSize: 13),
+              ),
+            ),
+            CRMTextField(
+              label: 'Exchange rate',
+              hint: '120',
+              controller: widget.controller,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _apply(),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            Row(
+              children: [
+                Expanded(
+                  child: CRMButton(
+                    text: 'Cancel',
+                    type: CRMButtonType.secondary,
+                    isFullWidth: true,
+                    onPressed: () {
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      Navigator.of(context).maybePop();
+                    },
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: CRMButton(
+                    text: 'Apply',
+                    isFullWidth: true,
+                    onPressed: _apply,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _trimRate(double rate) {
+  if (rate == rate.roundToDouble()) return rate.toInt().toString();
+  return rate.toString();
+}
+
+String _shownMoney(String? raw, double? rate) {
+  final text = raw?.trim() ?? '';
+  if (text.isEmpty || rate == null || text.contains('%')) return text;
+  final number = _parseAmount(text);
+  if (number == null) return text;
+  return '${AppConstants.currencySymbol}${_formatBdt(number * rate)}';
+}
+
+double? _parseAmount(String raw) {
+  final cleaned = raw.replaceAll(RegExp(r'[^0-9.\-]'), '');
+  if (cleaned.isEmpty || cleaned == '-' || cleaned == '.') return null;
+  return double.tryParse(cleaned);
+}
+
+String _formatBdt(num value) {
+  final negative = value < 0;
+  final fixed = value.abs().toStringAsFixed(2);
+  final parts = fixed.split('.');
+  final whole = parts[0];
+  final buf = StringBuffer();
+  for (var i = 0; i < whole.length; i++) {
+    final remaining = whole.length - i;
+    if (i > 0 && remaining % 3 == 0) buf.write(',');
+    buf.write(whole[i]);
+  }
+  final text = '${buf.toString()}.${parts[1]}';
+  return negative ? '-$text' : text;
+}
+
+class _LineTable extends StatelessWidget {
+  const _LineTable({
+    required this.document,
+    required this.rate,
+    required this.onRatePressed,
+  });
 
   final ApprovalDocument document;
+  final double? rate;
+  final VoidCallback onRatePressed;
 
   @override
   Widget build(BuildContext context) {
@@ -299,262 +472,201 @@ class _LineList extends StatelessWidget {
     final lineColor = dark
         ? Colors.white.withValues(alpha: 0.08)
         : const Color(0xFFE7E0D6);
-    final lines = document.lines;
-    final totals = _totalRows(document);
-    final quote = document.kind == ApprovalKind.quote;
-    final showQty = lines.any((line) => (line.qty ?? '').trim().isNotEmpty);
-    final showAmount =
-        lines.any((line) => (line.amount ?? '').trim().isNotEmpty) ||
-        totals.isNotEmpty;
+    final bill = _usesAmountColumns(document.kind);
+    final headers = bill
+        ? const [
+            'Details',
+            'Account',
+            'QTY',
+            'Rate',
+            'VAT',
+            'Amount',
+          ]
+        : const [
+            'Vendor',
+            'Item',
+            'QTY',
+            'Unit buying',
+            'Unit selling',
+            'VAT',
+            'Total buying',
+            'Total selling',
+            'Unit GP',
+            'Total GP',
+          ];
+    final textHeaders = bill
+        ? const {'Details', 'Account'}
+        : const {'Vendor', 'Item'};
 
+    String valueFor(ApprovalLine line, String header) {
+      return switch (header) {
+        'Vendor' => line.vendor ?? '',
+        'Item' => line.title,
+        'Details' => _billDetails(line),
+        'Account' => line.account ?? '',
+        'QTY' => line.qty ?? '',
+        'Unit buying' => _shownMoney(line.buying, rate),
+        'Unit selling' => _shownMoney(line.rate, rate),
+        'Rate' => _shownMoney(line.rate ?? line.buying, rate),
+        'VAT' => _shownMoney(line.vat, rate),
+        'Total buying' => _shownMoney(line.totalBuying, rate),
+        'Total selling' => _shownMoney(line.amount, rate),
+        'Amount' => _shownMoney(line.amount, rate),
+        'Unit GP' => _shownMoney(line.unitGp, rate),
+        'Total GP' => _shownMoney(line.gp, rate),
+        _ => '',
+      };
+    }
+
+    Widget cell(String text, {required bool header, required bool numeric}) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
+        child: Text(
+          text.trim(),
+          softWrap: false,
+          textAlign: numeric ? TextAlign.right : TextAlign.left,
+          style: uiTextStyle(
+            fontSize: header ? 11 : 13,
+            fontWeight: header ? FontWeight.w600 : FontWeight.w500,
+            color: header ? muted : ink,
+            height: 1.2,
+          ),
+        ),
+      );
+    }
+
+    final rateLabel = rate == null
+        ? r'$ → ৳'
+        : r'$ → ৳ ${_trimRate(rate!)}';
     return CRMCard(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 4, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _LineHeader(
-            showQty: showQty,
-            showAmount: showAmount,
-            muted: muted,
-          ),
-          Divider(height: 12, thickness: 1, color: lineColor),
-          for (var i = 0; i < lines.length; i++) ...[
-            if (i > 0) Divider(height: 12, thickness: 1, color: lineColor),
-            _LineRow(
-              index: i + 1,
-              line: lines[i],
-              quote: quote,
-              showQty: showQty,
-              showAmount: showAmount,
-              ink: ink,
-              muted: muted,
-            ),
-          ],
-          if (totals.isNotEmpty) ...[
-            Divider(height: 12, thickness: 1, color: lineColor),
-            for (final row in totals)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        row.$1,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: uiTextStyle(
-                          fontSize: 12,
-                          fontWeight:
-                              row.$3 ? FontWeight.w600 : FontWeight.w500,
-                          color: row.$3 ? ink : muted,
-                        ),
-                      ),
+          Padding(
+            padding: const EdgeInsets.only(right: 8, bottom: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Item table',
+                    style: uiTextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: ink,
                     ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: _amountCol,
-                      child: Text(
-                        row.$2,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: uiTextStyle(
-                          fontSize: row.$3 ? 13 : 12,
-                          fontWeight: FontWeight.w600,
-                          color: ink,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
+                if (document.kind == ApprovalKind.quote)
+                  CRMButton(
+                    text: rateLabel,
+                    type: CRMButtonType.secondary,
+                    size: CRMButtonSize.small,
+                    onPressed: onRatePressed,
+                  ),
+              ],
+            ),
+          ),
+          SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          border: TableBorder(
+            horizontalInside: BorderSide(color: lineColor),
+          ),
+          children: [
+            TableRow(
+              children: [
+                for (final header in headers)
+                  cell(
+                    header,
+                    header: true,
+                    numeric: !textHeaders.contains(header),
+                  ),
+              ],
+            ),
+            for (final line in document.lines)
+              TableRow(
+                children: [
+                  for (final header in headers)
+                    cell(
+                      valueFor(line, header),
+                      header: false,
+                      numeric: !textHeaders.contains(header),
+                    ),
+                ],
               ),
           ],
+        ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _LineHeader extends StatelessWidget {
-  const _LineHeader({
-    required this.showQty,
-    required this.showAmount,
-    required this.muted,
-  });
+class _PriceSummary extends StatelessWidget {
+  const _PriceSummary({required this.document, required this.rate});
 
-  final bool showQty;
-  final bool showAmount;
-  final Color muted;
+  final ApprovalDocument document;
+  final double? rate;
 
   @override
   Widget build(BuildContext context) {
-    final style = uiTextStyle(
-      fontSize: 10,
-      fontWeight: FontWeight.w600,
-      letterSpacing: 0.4,
-      color: muted,
-    );
-    return Row(
-      children: [
-        const SizedBox(width: _indexCol),
-        Expanded(child: Text('Item', maxLines: 1, style: style)),
-        if (showQty)
-          SizedBox(
-            width: _qtyCol,
-            child: Text(
-              'Qty',
-              maxLines: 1,
-              textAlign: TextAlign.right,
-              style: style,
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = ModuleCardFace.title(dark);
+    final muted = ModuleCardFace.subtitle(dark);
+    final rows = _totalRows(document);
+    return CRMCard(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _summaryTitle(document.kind),
+            style: uiTextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: ink,
             ),
           ),
-        if (showAmount)
-          SizedBox(
-            width: _amountCol,
-            child: Text(
-              'Amount',
-              maxLines: 1,
-              textAlign: TextAlign.right,
-              style: style,
+          if (rate != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              '1 USD = ${_trimRate(rate!)} BDT',
+              style: uiTextStyle(fontSize: 12, color: muted),
             ),
-          ),
-      ],
-    );
-  }
-}
-
-class _LineRow extends StatelessWidget {
-  const _LineRow({
-    required this.index,
-    required this.line,
-    required this.quote,
-    required this.showQty,
-    required this.showAmount,
-    required this.ink,
-    required this.muted,
-  });
-
-  final int index;
-  final ApprovalLine line;
-  final bool quote;
-  final bool showQty;
-  final bool showAmount;
-  final Color ink;
-  final Color muted;
-
-  @override
-  Widget build(BuildContext context) {
-    final title = line.title.trim().isEmpty ? 'None' : line.title.trim();
-    final qty = (line.qty ?? '').trim();
-    final amount = (line.amount ?? '').trim();
-    final who = [
-      if ((line.vendor ?? '').trim().isNotEmpty) line.vendor!.trim(),
-      if ((line.account ?? '').trim().isNotEmpty) line.account!.trim(),
-    ].join(' · ');
-    final facts = _lineFacts(line, quote);
-    final extra = (line.extra ?? '').trim();
-    final note = (line.note ?? '').trim();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            SizedBox(
-              width: _indexCol,
-              child: Text(
-                '$index',
-                maxLines: 1,
-                style: uiTextStyle(fontSize: 11, color: muted),
-              ),
-            ),
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: uiTextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: title == 'None' ? _noneInk(context) : ink,
-                ),
-              ),
-            ),
-            if (showQty)
-              SizedBox(
-                width: _qtyCol,
-                child: Text(
-                  qty,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: uiTextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: ink,
-                  ),
-                ),
-              ),
-            if (showAmount)
-              SizedBox(
-                width: _amountCol,
-                child: Text(
-                  amount,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: uiTextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: ink,
-                  ),
-                ),
-              ),
           ],
-        ),
-        if (facts.isNotEmpty) _Subline(text: facts, muted: muted),
-        if (who.isNotEmpty) _Subline(text: who, muted: muted),
-        if (extra.isNotEmpty) _Subline(text: extra, muted: muted),
-        if (note.isNotEmpty) _Subline(text: note, muted: muted),
-      ],
-    );
-  }
-}
-
-class _Subline extends StatelessWidget {
-  const _Subline({required this.text, required this.muted});
-
-  final String text;
-  final Color muted;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: _indexCol, top: 2),
-      child: Text(
-        text,
-        softWrap: true,
-        style: uiTextStyle(fontSize: 11, color: muted, height: 1.35),
+          const SizedBox(height: 10),
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    rows[i].$1,
+                    style: uiTextStyle(
+                      fontSize: rows[i].$3 ? 14 : 13,
+                      fontWeight: rows[i].$3 ? FontWeight.w600 : FontWeight.w500,
+                      color: rows[i].$3 ? ink : muted,
+                    ),
+                  ),
+                ),
+                Text(
+                  _shownMoney(rows[i].$2, rate),
+                  style: uiTextStyle(
+                    fontSize: rows[i].$3 ? 16 : 13,
+                    fontWeight: FontWeight.w600,
+                    color: ink,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
-}
-
-String _lineFacts(ApprovalLine line, bool quote) {
-  String? text(String? value) {
-    final trimmed = value?.trim() ?? '';
-    if (trimmed.isEmpty) return null;
-    return trimmed;
-  }
-
-  return [
-    if (text(line.buying) != null) 'Buy ${text(line.buying)}',
-    if (text(line.rate) != null)
-      '${quote ? 'Sell' : 'Rate'} ${text(line.rate)}',
-    if (text(line.vat) != null) 'VAT ${text(line.vat)}',
-    if (text(line.gp) != null) 'GP ${text(line.gp)}',
-  ].join(' · ');
 }
 
 class _DecisionBar extends StatelessWidget {
@@ -620,68 +732,134 @@ class _NotesBlock extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = ModuleCardFace.title(dark);
     final muted = ModuleCardFace.subtitle(dark);
-    final terms = (document.termsBody ?? '').trim();
-    var notes = (document.notes ?? '').trim();
-    if (notes.isNotEmpty && notes == terms) notes = '';
+    final notes = _noteText(document);
+    if (notes.isEmpty) return const SizedBox.shrink();
 
     return CRMCard(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (terms.isNotEmpty) ...[
-            Text(
-              'Terms',
-              style: uiTextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: muted,
-              ),
+          Text(
+            'Note',
+            style: uiTextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: muted,
             ),
-            const SizedBox(height: 4),
-            Text(
-              terms,
-              softWrap: true,
-              style: uiTextStyle(fontSize: 13, color: ink, height: 1.4),
-            ),
-          ],
-          if (notes.isNotEmpty) ...[
-            if (terms.isNotEmpty) const SizedBox(height: 12),
-            Text(
-              'Note',
-              style: uiTextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: muted,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              notes,
-              softWrap: true,
-              style: uiTextStyle(fontSize: 13, color: ink, height: 1.4),
-            ),
-          ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            notes,
+            softWrap: true,
+            style: uiTextStyle(fontSize: 13, color: ink, height: 1.4),
+          ),
         ],
       ),
     );
   }
 }
 
+String _summaryTitle(ApprovalKind kind) {
+  return switch (kind) {
+    ApprovalKind.quote => 'Quotation summary',
+    ApprovalKind.invoice => 'Invoice summary',
+    ApprovalKind.bill => 'Bill summary',
+    ApprovalKind.purchaseOrder => 'PO summary',
+  };
+}
+
 List<(String, String, bool)> _totalRows(ApprovalDocument document) {
-  final vatLabel =
-      document.vatPercent == null ? 'VAT' : 'VAT (${document.vatPercent})';
-  final rows = <(String, String, bool)>[
-    if (document.subtotal != null) ('Subtotal', document.subtotal!, false),
-    if (document.discount != null) ('Discount', document.discount!, false),
-    if (document.vatAmount != null) (vatLabel, document.vatAmount!, false),
-    if (document.totalCodeLabel != null)
-      ('Total', document.totalCodeLabel!, true),
-    if (document.totalGp != null)
-      ('GP', approvalMoneyCode(document.currency, document.totalGp!), false),
-  ];
-  if (rows.length <= 1) return const [];
+  final rows = <(String, String, bool)>[];
+  void add(String label, String? value, {bool emphasis = false}) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return;
+    if (rows.any((row) => row.$1 == label)) return;
+    if (label == 'Total selling' &&
+        rows.any((row) => row.$1 == 'Subtotal' && row.$2 == text)) {
+      return;
+    }
+    rows.add((label, text, emphasis));
+  }
+
+  final zero = approvalZeroMoney(document.currency);
+  void addCharge(String name, String? money, String? percent) {
+    final value = _chargeValue(money, percent, zero);
+    add(_chargeLabel(name, percent, value), value);
+  }
+  if (_usesAmountColumns(document.kind)) {
+    add('Subtotal', document.subtotal);
+    addCharge('Discount', document.discount, document.discountPercent);
+    addCharge('VAT', document.vatAmount, document.vatPercent);
+    add('Total', document.totalCodeLabel, emphasis: true);
+    return rows;
+  }
+  add('Subtotal', document.subtotal);
+  add('Total selling', document.totalSelling);
+  addCharge('Discount', document.discount, document.discountPercent);
+  addCharge('VAT', document.vatAmount, document.vatPercent);
+  add('Total', document.totalCodeLabel, emphasis: true);
+  add('Total GP', document.totalGp);
   return rows;
+}
+
+bool _usesAmountColumns(ApprovalKind kind) {
+  return kind == ApprovalKind.bill || kind == ApprovalKind.purchaseOrder;
+}
+
+String _chargeValue(String? money, String? percent, String zero) {
+  final amount = money?.trim() ?? '';
+  final rate = percent?.trim() ?? '';
+  final amountNumber =
+      amount.isEmpty || amount.contains('%') ? null : _parseAmount(amount);
+  final rateNumber = rate.isEmpty ? null : _parseAmount(rate);
+  if (amountNumber != null && amountNumber != 0) return amount;
+  if (rateNumber != null && rateNumber != 0) return rate;
+  if (amount.isNotEmpty && !amount.contains('%')) return amount;
+  if (amount.contains('%')) return amount;
+  return zero;
+}
+
+String _chargeLabel(String name, String? percent, String value) {
+  final rate = percent?.trim() ?? '';
+  if (rate.isEmpty || value.contains('%')) return name;
+  final number = _parseAmount(rate);
+  if (number == null || number == 0) return name;
+  return '$name ($rate)';
+}
+
+String _billDetails(ApprovalLine line) {
+  final details = (line.details ?? '').trim();
+  if (details.isNotEmpty) return details;
+  final title = line.title.trim();
+  if (title.isNotEmpty && title != 'Item') return title;
+  final note = (line.note ?? '').trim();
+  if (note.isNotEmpty) return note;
+  for (final cell in line.cells) {
+    final key = cell.label.toLowerCase();
+    if (key.contains('account') ||
+        key.contains('qty') ||
+        key.contains('quantity') ||
+        key.contains('rate') ||
+        key.contains('vat') ||
+        key.contains('amount') ||
+        key.contains('price') ||
+        key.contains('total')) {
+      continue;
+    }
+    final value = cell.value.trim();
+    if (value.isEmpty) continue;
+    if (RegExp(r'^[\d,.\s%$৳€£$-]+$').hasMatch(value)) continue;
+    return value;
+  }
+  return '';
+}
+
+String _noteText(ApprovalDocument document) {
+  final notes = (document.notes ?? '').trim();
+  final terms = (document.termsBody ?? '').trim();
+  if (notes.isEmpty || notes == terms) return '';
+  return notes;
 }
 
 String _emptyAsNone(String value) {
@@ -698,18 +876,3 @@ Color _noneInk(BuildContext context) {
   return dark ? AppColors.darkTextTertiary : const Color(0xFFB0A8C4);
 }
 
-AppSemanticTone _approvalTone(String status) {
-  final key = status.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
-  if (key.contains('approv') || key == 'accepted' || key == 'paid') {
-    return AppSemanticTone.success;
-  }
-  if (key.contains('reject') ||
-      key.contains('cancel') ||
-      key.contains('declin')) {
-    return AppSemanticTone.danger;
-  }
-  if (key.contains('pending') || key == 'submitted' || key == 'draft') {
-    return AppSemanticTone.warning;
-  }
-  return AppSemanticTone.info;
-}

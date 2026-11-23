@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_page_transitions.dart';
 import '../../../data/models/approval_document.dart';
 import '../../providers/approvals_provider.dart';
-import '../../widgets/app_semantic_pill.dart';
 import '../../widgets/crm_card.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/ops/ops.dart';
-import 'approval_actions.dart';
+import '../../widgets/status_badge.dart';
 import 'approval_detail_page.dart';
 
 class ApprovalsPage extends ConsumerStatefulWidget {
@@ -81,7 +79,7 @@ class _ApprovalsPageState extends ConsumerState<ApprovalsPage>
     return OpsModuleScaffold(
       atmosphere: ModuleKind.leave,
       title: 'Approvals',
-      subtitle: 'Quotes, invoices, bills, and purchase orders',
+      subtitle: 'Quote, invoice, bill, and PO',
       body: Column(
         children: [
           TabBar(
@@ -94,10 +92,10 @@ class _ApprovalsPageState extends ConsumerState<ApprovalsPage>
             indicatorSize: TabBarIndicatorSize.label,
             dividerColor: Colors.transparent,
             tabs: const [
-              Tab(text: 'Quotes'),
-              Tab(text: 'Invoices'),
-              Tab(text: 'Bills'),
-              Tab(text: 'Purchase orders'),
+              Tab(text: 'Quote'),
+              Tab(text: 'Invoice'),
+              Tab(text: 'Bill'),
+              Tab(text: 'PO'),
             ],
           ),
           Expanded(
@@ -168,30 +166,71 @@ class _ApprovalTab extends ConsumerWidget {
   }
 }
 
-class _ApprovalCard extends ConsumerWidget {
+class _ApprovalCard extends StatelessWidget {
   const _ApprovalCard({required this.document});
 
   final ApprovalDocument document;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final title = ModuleCardFace.title(dark);
-    final subtitle = ModuleCardFace.subtitle(dark);
-    final acting = ref.watch(approvalsProvider).actingId == document.id;
-    final amountText = document.amount == null || document.amount!.trim().isEmpty
-        ? null
-        : '${AppConstants.currencySymbol} ${document.amount}';
-    final date = document.dateLabel?.trim() ?? '';
-    final meta = [
-      if (document.codeLabel.isNotEmpty) document.codeLabel,
-      if (date.isNotEmpty) date,
-    ].join(' · ');
+    final subject = document.kind == ApprovalKind.quote
+        ? ''
+        : (document.subject ?? '').trim();
+    final date = (document.dateLabel ?? '').trim();
+    final code = document.codeLabel.trim();
+    final amount = (document.amountLabel ?? '').trim();
+    final createdBy = _createdBy(document);
+    final vendor = document.kind == ApprovalKind.bill ||
+            document.kind == ApprovalKind.purchaseOrder
+        ? (document.vendor ?? '').trim()
+        : '';
+    final due = document.kind == ApprovalKind.invoice ||
+            document.kind == ApprovalKind.purchaseOrder
+        ? (document.dueLabel ?? '').trim()
+        : '';
 
-    return CRMCard(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 2),
-      backgroundColor: dark ? null : const Color(0xFFD7F3E4),
+    return OpsListCard(
+      title: document.headline,
+      leading: OpsListCard.iconChip(
+        context,
+        icon: Icons.fact_check_outlined,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+      trailing: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          StatusBadge(
+            status: document.statusLabel,
+            type: 'approval',
+            compact: true,
+          ),
+          if (amount.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              amount,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                color: ModuleCardFace.title(dark),
+                fontSize: 13,
+                height: 1.2,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ],
+      ),
+      detail: _ApprovalCardFacts(
+        subject: subject,
+        vendor: vendor,
+        due: due,
+        date: date,
+        code: code,
+        createdBy: createdBy,
+        body: ModuleCardFace.title(dark),
+        muted: ModuleCardFace.subtitle(dark),
+      ),
       onTap: () {
         Navigator.push(
           context,
@@ -200,86 +239,104 @@ class _ApprovalCard extends ConsumerWidget {
           ),
         );
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  document.headline,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: title,
-                    fontSize: 15,
-                    height: 1.15,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.2,
-                  ),
-                ),
-              ),
-              if (amountText != null) ...[
-                const SizedBox(width: 8),
-                Text(
-                  amountText,
-                  style: TextStyle(
-                    color: ModuleCardFace.mark(ModuleKind.leave, dark),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    height: 1.1,
-                  ),
-                ),
-              ],
-              const SizedBox(width: 6),
-              AppSemanticPill(
-                label: document.statusLabel,
-                tone: AppSemanticTone.warning,
-              ),
-              Icon(Icons.chevron_right_rounded, color: subtitle, size: 20),
-            ],
+    );
+  }
+}
+
+String _createdBy(ApprovalDocument document) {
+  for (final fact in document.facts) {
+    if (fact.label == 'Created by' && fact.value.trim().isNotEmpty) {
+      return fact.value.trim();
+    }
+  }
+  return '';
+}
+
+class _ApprovalCardFacts extends StatelessWidget {
+  const _ApprovalCardFacts({
+    required this.subject,
+    required this.vendor,
+    required this.due,
+    required this.date,
+    required this.code,
+    required this.createdBy,
+    required this.body,
+    required this.muted,
+  });
+
+  final String subject;
+  final String vendor;
+  final String due;
+  final String date;
+  final String code;
+  final String createdBy;
+  final Color body;
+  final Color muted;
+
+  @override
+  Widget build(BuildContext context) {
+    if (subject.isEmpty &&
+        vendor.isEmpty &&
+        due.isEmpty &&
+        date.isEmpty &&
+        code.isEmpty &&
+        createdBy.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final labelStyle = TextStyle(
+      color: muted,
+      fontSize: 11,
+      height: 1.2,
+      fontWeight: FontWeight.w500,
+    );
+    final valueStyle = TextStyle(
+      color: muted,
+      fontSize: 12,
+      height: 1.2,
+      fontWeight: FontWeight.w500,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (subject.isNotEmpty)
+          Text(
+            subject,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: body,
+              fontSize: 12,
+              height: 1.2,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          if (meta.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            Text(
-              meta,
+        if (vendor.isNotEmpty) _fact('Vendor', vendor, labelStyle, valueStyle),
+        if (date.isNotEmpty) _fact('Date', date, labelStyle, valueStyle),
+        if (due.isNotEmpty) _fact('Due', due, labelStyle, valueStyle),
+        if (createdBy.isNotEmpty) _fact('By', createdBy, labelStyle, valueStyle),
+        if (code.isNotEmpty) _fact('No.', code, labelStyle, valueStyle),
+      ],
+    );
+  }
+
+  Widget _fact(
+    String label,
+    String value,
+    TextStyle labelStyle,
+    TextStyle valueStyle,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        children: [
+          SizedBox(width: 56, child: Text(label, style: labelStyle)),
+          Expanded(
+            child: Text(
+              value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: subtitle, fontSize: 12),
+              style: valueStyle,
             ),
-          ],
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (acting)
-                const Padding(
-                  padding: EdgeInsets.only(right: 8),
-                  child: SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ),
-              TextButton(
-                onPressed: acting
-                    ? null
-                    : () => rejectApprovalDocument(context, ref, document),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  foregroundColor: Theme.of(context).colorScheme.error,
-                ),
-                child: const Text('Reject'),
-              ),
-              TextButton(
-                onPressed: acting
-                    ? null
-                    : () => approveApprovalDocument(context, ref, document),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
-                child: const Text('Approve'),
-              ),
-            ],
           ),
         ],
       ),

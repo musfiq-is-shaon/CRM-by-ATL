@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/async_load_helper.dart';
@@ -74,6 +76,7 @@ class RenewalsNotifier extends StateNotifier<RenewalsState> {
   final RenewalRepository _renewalRepository;
   final CompanyRepository _companyRepository;
   final UserRepository _userRepository;
+  int _loadId = 0;
 
   RenewalsNotifier(
     this._renewalRepository,
@@ -107,44 +110,13 @@ class RenewalsNotifier extends StateNotifier<RenewalsState> {
             f.kamUserId?.trim().isNotEmpty == true ? f.kamUserId!.trim() : null,
         source: f.source?.trim().isNotEmpty == true ? f.source!.trim() : null,
       );
-
-      final companyIds = <String>{};
-      final userIds = <String>{};
-      for (final r in renewals) {
-        if (r.companyId != null) companyIds.add(r.companyId!);
-        if (r.kamUserId != null) userIds.add(r.kamUserId!);
-      }
-
-      final companiesFuture = companyIds.isNotEmpty
-          ? _companyRepository.getCompaniesByIds(companyIds.toList())
-          : Future.value(<String, Company>{});
-      final usersFuture = userIds.isNotEmpty
-          ? _userRepository.getUsersByIds(userIds.toList())
-          : Future.value(<String, User>{});
-
-      final results = await Future.wait([companiesFuture, usersFuture]);
-      final companiesMap = results[0] as Map<String, Company>;
-      final usersMap = results[1] as Map<String, User>;
-
-      final enriched = renewals.map((r) {
-        Company? company;
-        if (r.companyId != null && companiesMap.containsKey(r.companyId)) {
-          company = companiesMap[r.companyId];
-        }
-        User? kam = r.kamUser;
-        if (kam == null &&
-            r.kamUserId != null &&
-            usersMap.containsKey(r.kamUserId)) {
-          kam = usersMap[r.kamUserId];
-        }
-        return r.copyWith(company: company, kamUser: kam);
-      }).toList();
-
+      final loadId = ++_loadId;
       state = state.copyWith(
-        renewals: List<Renewal>.from(enriched),
+        renewals: List<Renewal>.from(renewals),
         isLoading: false,
         isRefreshing: false,
       );
+      unawaited(_enrichRenewals(renewals, loadId));
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -152,6 +124,44 @@ class RenewalsNotifier extends StateNotifier<RenewalsState> {
         error: asyncLoadError(e),
       );
     }
+  }
+
+  Future<void> _enrichRenewals(List<Renewal> renewals, int loadId) async {
+    final companyIds = <String>{};
+    final userIds = <String>{};
+    for (final r in renewals) {
+      if (r.companyId != null) companyIds.add(r.companyId!);
+      if (r.kamUserId != null) userIds.add(r.kamUserId!);
+    }
+    if (companyIds.isEmpty && userIds.isEmpty) return;
+
+    Map<String, Company> companiesMap = {};
+    Map<String, User> usersMap = {};
+    try {
+      final results = await Future.wait([
+        companyIds.isEmpty
+            ? Future.value(<String, Company>{})
+            : _companyRepository.getCompaniesByIds(companyIds.toList()),
+        userIds.isEmpty
+            ? Future.value(<String, User>{})
+            : _userRepository.getUsersByIds(userIds.toList()),
+      ]);
+      companiesMap = results[0] as Map<String, Company>;
+      usersMap = results[1] as Map<String, User>;
+    } catch (_) {
+      return;
+    }
+    if (loadId != _loadId) return;
+
+    state = state.copyWith(
+      renewals: [
+        for (final r in renewals)
+          r.copyWith(
+            company: companiesMap[r.companyId] ?? r.company,
+            kamUser: usersMap[r.kamUserId] ?? r.kamUser,
+          ),
+      ],
+    );
   }
 
   Future<void> setListSearchAndReload(String? search) async {

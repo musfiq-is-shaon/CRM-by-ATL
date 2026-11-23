@@ -9,6 +9,7 @@ import '../../widgets/ops/ops.dart';
 import 'lunch_employees_page.dart';
 import 'lunch_my_lunch_page.dart';
 import 'lunch_order_summary_page.dart';
+import 'lunch_poll_form_page.dart';
 import 'lunch_polls_admin_page.dart';
 import 'lunch_settings_page.dart';
 import 'lunch_ui_helpers.dart';
@@ -164,6 +165,19 @@ class _LunchHubPageState extends ConsumerState<LunchHubPage>
             ),
         ],
       ),
+      fabTooltip: 'Create poll',
+      fabHeroTag: 'lunch-create-poll',
+      onFabPressed: tabIndex == 1
+          ? () async {
+              final saved = await showLunchPollFormSheet(context, ref);
+              if (!saved || !context.mounted) return;
+              final now = DateTime.now();
+              await ref.read(lunchProvider.notifier).loadAdminPolls(
+                    from: now.subtract(const Duration(days: 30)),
+                    to: now.add(const Duration(days: 7)),
+                  );
+            }
+          : null,
       body: IndexedStack(
         index: tabIndex,
         children: [

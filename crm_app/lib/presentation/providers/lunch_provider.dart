@@ -425,50 +425,47 @@ class LunchNotifier extends StateNotifier<LunchState> {
     }
   }
 
-  Future<void> _bootstrapUserImpl() async {
-    if (state.todayPolls.isEmpty) {
+  void _applyTodayPolls(List<LunchPoll> polls) {
+    state = state.copyWith(
+      status: LunchLoadStatus.loaded,
+      todayPolls: _mergeTodayPollLists(state.todayPolls, polls),
+      selectedPollId: state.selectedPollId ??
+          (polls.isNotEmpty ? polls.first.id : null),
+    );
+    _todayPollsStale = false;
+  }
+
+  Future<void> _loadTodayPollsBody({required bool silent}) async {
+    final requestId = ++_todayPollsRequestId;
+    if (!silent && state.todayPolls.isEmpty) {
       state = state.copyWith(status: LunchLoadStatus.loading, clearError: true);
     }
-    final requestId = ++_todayPollsRequestId;
     try {
-      final polls = await _repo.getTodayPollsHydrated(
+      final seed = await _repo.fetchTodayPollsSeed();
+      if (requestId != _todayPollsRequestId) return;
+      _applyTodayPolls(seed);
+      final polls = await _repo.enrichTodayPolls(
+        seed,
         currentUserId: _currentUserId,
       );
       if (requestId != _todayPollsRequestId) return;
-      state = state.copyWith(
-        status: LunchLoadStatus.loaded,
-        todayPolls: _mergeTodayPollLists(state.todayPolls, polls),
-        selectedPollId: state.selectedPollId ??
-            (polls.isNotEmpty ? polls.first.id : null),
-      );
-      _todayPollsStale = false;
+      _applyTodayPolls(polls);
     } catch (e) {
       if (requestId != _todayPollsRequestId) return;
+      if (state.todayPolls.isNotEmpty) {
+        state = state.copyWith(status: LunchLoadStatus.loaded);
+        return;
+      }
       state = state.copyWith(status: LunchLoadStatus.error, error: e.toString());
     }
   }
 
+  Future<void> _bootstrapUserImpl() async {
+    await _loadTodayPollsBody(silent: false);
+  }
+
   Future<void> loadTodayPolls({bool silent = false}) async {
-    final requestId = ++_todayPollsRequestId;
-    if (!silent) {
-      state = state.copyWith(status: LunchLoadStatus.loading, clearError: true);
-    }
-    try {
-      final polls = await _repo.getTodayPollsHydrated(
-        currentUserId: _currentUserId,
-      );
-      if (requestId != _todayPollsRequestId) return;
-      _todayPollsStale = false;
-      state = state.copyWith(
-        status: LunchLoadStatus.loaded,
-        todayPolls: _mergeTodayPollLists(state.todayPolls, polls),
-        selectedPollId: state.selectedPollId ??
-            (polls.isNotEmpty ? polls.first.id : null),
-      );
-    } catch (e) {
-      if (requestId != _todayPollsRequestId) return;
-      state = state.copyWith(status: LunchLoadStatus.error, error: e.toString());
-    }
+    await _loadTodayPollsBody(silent: silent);
   }
 
   void _markTodayPollsStale() => _todayPollsStale = true;
@@ -585,7 +582,22 @@ class LunchNotifier extends StateNotifier<LunchState> {
     );
     try {
       if (state.todayPolls.isEmpty) {
-        await loadTodayPolls(silent: true);
+        try {
+          final seed = await _repo.fetchTodayPollsSeed();
+          _applyTodayPolls(seed);
+          unawaited(() async {
+            try {
+              _applyTodayPolls(
+                await _repo.enrichTodayPolls(
+                  seed,
+                  currentUserId: _currentUserId,
+                ),
+              );
+            } catch (_) {}
+          }());
+        } catch (_) {
+          await loadTodayPolls(silent: true);
+        }
       }
       final pollId = state.selectedPollId ??
           (state.todayPolls.isNotEmpty ? state.todayPolls.first.id : null);

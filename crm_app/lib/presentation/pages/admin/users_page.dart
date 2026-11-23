@@ -135,8 +135,10 @@ class _UsersPageState extends ConsumerState<UsersPage> {
               onRefresh: () async {
                 ref.invalidate(usersProvider);
                 ref.invalidate(userShiftTimingsProvider);
-                await ref.read(usersProvider.future);
-                await ref.read(userShiftTimingsProvider.future);
+                await Future.wait([
+                  ref.read(usersProvider.future),
+                  ref.read(userShiftTimingsProvider.future),
+                ]);
               },
               child: ListView.builder(
                 padding: AppThemeColors.listPagePadding,

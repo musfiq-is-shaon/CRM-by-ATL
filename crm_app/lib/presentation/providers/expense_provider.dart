@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/utils/async_load_helper.dart';
 import '../../data/models/expense_model.dart';
@@ -167,6 +169,7 @@ class ExpensesNotifier extends StateNotifier<ExpensesState> {
   final ExpenseRepository _expenseRepository;
   final CompanyRepository _companyRepository;
   final UserRepository _userRepository;
+  int _loadId = 0;
 
   ExpensesNotifier(
     this._expenseRepository,
@@ -183,43 +186,63 @@ class ExpensesNotifier extends StateNotifier<ExpensesState> {
     );
     try {
       final expenses = await _expenseRepository.getExpenses();
+      final loadId = ++_loadId;
+      state = state.copyWith(
+        expenses: expenses,
+        isLoading: false,
+        isRefreshing: false,
+      );
+      unawaited(_enrichExpenses(expenses, loadId));
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        isRefreshing: false,
+        error: asyncLoadError(e),
+      );
+    }
+  }
 
-      // Load company and user data for each expense
-      final expensesWithData = await Future.wait(
-        expenses.map((expense) async {
-          Company? company;
-          User? createdByUser;
+  Future<void> _enrichExpenses(List<Expense> expenses, int loadId) async {
+    final companyIds = <String>{};
+    final userIds = <String>{};
+    for (final expense in expenses) {
+      if (expense.company == null && expense.companyId != null) {
+        companyIds.add(expense.companyId!);
+      }
+      if (expense.createdByUser == null && expense.createdByUserId != null) {
+        userIds.add(expense.createdByUserId!);
+      }
+    }
+    if (companyIds.isEmpty && userIds.isEmpty) return;
 
-          // Get company details
-          if (expense.company != null) {
-            company = expense.company;
-          } else if (expense.companyId != null) {
-            try {
-              company = await _companyRepository.getCompanyById(
-                expense.companyId!,
-              );
-            } catch (e) {
-              // Ignore
-            }
-          }
+    Map<String, Company> companiesMap = {};
+    Map<String, User> usersMap = {};
+    try {
+      final results = await Future.wait([
+        companyIds.isEmpty
+            ? Future.value(<String, Company>{})
+            : _companyRepository.getCompaniesByIds(companyIds.toList()),
+        userIds.isEmpty
+            ? Future.value(<String, User>{})
+            : _userRepository.getUsersByIds(userIds.toList()),
+      ]);
+      companiesMap = results[0] as Map<String, Company>;
+      usersMap = results[1] as Map<String, User>;
+    } catch (_) {
+      return;
+    }
+    if (loadId != _loadId) return;
 
-          // Get user details (created by)
-          if (expense.createdByUser != null) {
-            createdByUser = expense.createdByUser;
-          } else if (expense.createdByUserId != null) {
-            try {
-              createdByUser = await _userRepository.getUserById(
-                expense.createdByUserId!,
-              );
-            } catch (e) {
-              // Ignore
-            }
-          }
-
-          return Expense(
+    state = state.copyWith(
+      expenses: [
+        for (final expense in expenses)
+          Expense(
             id: expense.id,
             companyId: expense.companyId,
-            company: company,
+            company: expense.company ??
+                (expense.companyId != null
+                    ? companiesMap[expense.companyId]
+                    : null),
             date: expense.date,
             amount: expense.amount,
             amountReturn: expense.amountReturn,
@@ -231,25 +254,15 @@ class ExpensesNotifier extends StateNotifier<ExpensesState> {
             tripType: expense.tripType,
             status: expense.status,
             createdByUserId: expense.createdByUserId,
-            createdByUser: createdByUser,
+            createdByUser: expense.createdByUser ??
+                (expense.createdByUserId != null
+                    ? usersMap[expense.createdByUserId]
+                    : null),
             createdAt: expense.createdAt,
             updatedAt: expense.updatedAt,
-          );
-        }),
-      );
-
-      state = state.copyWith(
-        expenses: expensesWithData,
-        isLoading: false,
-        isRefreshing: false,
-      );
-    } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        isRefreshing: false,
-        error: asyncLoadError(e),
-      );
-    }
+          ),
+      ],
+    );
   }
 
   void setStatusFilter(String? status) {

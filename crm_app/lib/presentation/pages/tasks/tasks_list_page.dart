@@ -19,6 +19,7 @@ import '../../widgets/loading_widget.dart';
 import '../../widgets/error_widget.dart' as app_widgets;
 import '../../widgets/searchable_dropdown.dart';
 import '../../widgets/app_search_filter_bar.dart';
+import '../../widgets/floating_pill_nav.dart';
 import '../../widgets/ops/ops.dart';
 import 'task_detail_page.dart';
 
@@ -258,7 +259,14 @@ class _TasksListPageState extends ConsumerState<TasksListPage>
     Widget listBody = RefreshIndicator(
       onRefresh: () => ref.read(tasksProvider.notifier).loadTasks(),
       child: ListView.builder(
-        padding: AppThemeColors.listPagePadding,
+        padding: AppThemeColors.listPagePadding.copyWith(
+          bottom: opsPageWasPushed(context)
+              ? 96
+              : shellNavTop(context) +
+                  12 +
+                  AppSizes.fabSize +
+                  AppSpacing.md,
+        ),
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: tasks.length,
         itemBuilder: (context, index) {

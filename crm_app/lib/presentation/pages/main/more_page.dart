@@ -21,6 +21,7 @@ import '../settings/settings_page.dart';
 import 'notification_settings_page.dart';
 import 'help_support_page.dart';
 import '../approvals/approvals_page.dart';
+import '../attendance/attendance_hub_page.dart';
 import '../leave/leave_list_page.dart';
 import '../profile/profile_page.dart';
 
@@ -35,9 +36,14 @@ class MorePage extends ConsumerWidget {
     final me = ref.watch(rbacMeProvider);
     final showContacts = me?.canNavContacts ?? false;
     final showCompanies = me?.canNavCompanies ?? false;
-    final showLeave = me?.hasNav(RbacPageKey.leaves) ?? false;
-    final showSales = me?.hasNav(RbacPageKey.sales) ?? false;
+    final jwtGlobalAdmin = user?.isAdmin ?? false;
+    final showSales = jwtGlobalAdmin || (me?.hasNav(RbacPageKey.sales) ?? false);
     final showApprovals = me?.canNavApprovals ?? false;
+    final showAttendance = jwtGlobalAdmin ||
+        (me != null &&
+            (me.hasNav(RbacPageKey.attendance) || me.hasNav(RbacPageKey.hr)));
+    final showLeave =
+        jwtGlobalAdmin || (me?.hasNav(RbacPageKey.leaves) ?? false);
 
     final textTertiary = AppThemeColors.textTertiaryColor(context);
     final cs = Theme.of(context).colorScheme;
@@ -93,7 +99,7 @@ class MorePage extends ConsumerWidget {
               if (showApprovals)
                 OpsListCard(
                   title: 'Approvals',
-                  subtitle: 'Quotes, invoices, bills, and purchase orders',
+                  subtitle: 'Quote, Invoice, Bill, and PO',
                   leading: OpsListCard.iconChip(
                     context,
                     icon: Icons.fact_check_outlined,
@@ -130,6 +136,20 @@ class MorePage extends ConsumerWidget {
                   onTap: () => Navigator.push(
                     context,
                     AppPageRoute(builder: (_) => const CompaniesListPage()),
+                  ),
+                ),
+              if (showAttendance)
+                OpsListCard(
+                  title: 'Attendance',
+                  subtitle: 'Today and history',
+                  leading: OpsListCard.iconChip(
+                    context,
+                    icon: Icons.access_time_outlined,
+                    color: light ? moreGrey : cs.secondary,
+                  ),
+                  onTap: () => Navigator.push(
+                    context,
+                    AppPageRoute(builder: (_) => const AttendanceHubPage()),
                   ),
                 ),
               if (showLeave)

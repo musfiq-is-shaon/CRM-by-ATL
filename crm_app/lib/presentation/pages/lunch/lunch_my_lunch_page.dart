@@ -45,8 +45,11 @@ class _LunchMyLunchPageState extends ConsumerState<LunchMyLunchPage> {
   }
 
   Future<void> _refresh() async {
-    await ref.read(lunchProvider.notifier).loadTodayPolls();
-    await ref.read(lunchProvider.notifier).loadMyBalance(month: _monthKey(_balanceMonth));
+    final n = ref.read(lunchProvider.notifier);
+    await Future.wait([
+      n.loadTodayPolls(),
+      n.loadMyBalance(month: _monthKey(_balanceMonth)),
+    ]);
   }
 
   String _monthKey(DateTime d) =>

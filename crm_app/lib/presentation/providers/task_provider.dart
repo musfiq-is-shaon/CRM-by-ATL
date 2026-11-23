@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/attendance_reminder_controller.dart';
@@ -170,6 +172,7 @@ class TasksNotifier extends StateNotifier<TasksState> {
   final CompanyRepository _companyRepository;
   final UserRepository _userRepository;
   final Ref _ref;
+  int _loadId = 0;
 
   TasksNotifier(
     this._taskRepository,
@@ -187,94 +190,14 @@ class TasksNotifier extends StateNotifier<TasksState> {
     );
     try {
       final tasks = await _taskRepository.getTasks();
-
-      // Collect all unique company IDs and user IDs needed
-      final companyIds = <String>{};
-      final userIds = <String>{};
-
-      for (final task in tasks) {
-        if (task.companyId != null) {
-          companyIds.add(task.companyId!);
-        }
-        if (task.assignToUserId != null) {
-          userIds.add(task.assignToUserId!);
-        }
-        if (task.assignByUserId != null) {
-          userIds.add(task.assignByUserId!);
-        }
-      }
-
-      // Batch fetch all companies and users in parallel (best-effort).
-      Map<String, Company> companiesMap = {};
-      Map<String, User> usersMap = {};
-      try {
-        final companiesFuture = companyIds.isNotEmpty
-            ? _companyRepository.getCompaniesByIds(companyIds.toList())
-            : Future.value(<String, Company>{});
-        final usersFuture = userIds.isNotEmpty
-            ? _userRepository.getUsersByIds(userIds.toList())
-            : Future.value(<String, User>{});
-
-        final results = await Future.wait([companiesFuture, usersFuture]);
-        companiesMap = results[0] as Map<String, Company>;
-        usersMap = results[1] as Map<String, User>;
-      } catch (_) {
-        // Enrichment is optional — still show the raw task list.
-      }
-
-      // Now map tasks with pre-fetched data
-      final tasksWithDetails = tasks.map((task) {
-        Company? company;
-        User? assignToUser;
-        User? assignByUser;
-
-        // Get company from map
-        if (task.companyId != null &&
-            companiesMap.containsKey(task.companyId)) {
-          company = companiesMap[task.companyId];
-        }
-        company ??= task.company;
-
-        // Get assignToUser from map
-        if (task.assignToUserId != null &&
-            usersMap.containsKey(task.assignToUserId)) {
-          assignToUser = usersMap[task.assignToUserId];
-        }
-        assignToUser ??= task.assignToUser;
-
-        // Get assignByUser from map
-        if (task.assignByUserId != null &&
-            usersMap.containsKey(task.assignByUserId)) {
-          assignByUser = usersMap[task.assignByUserId];
-        }
-        assignByUser ??= task.assignByUser;
-
-        return Task(
-          id: task.id,
-          title: task.title,
-          note: task.note,
-          companyId: task.companyId,
-          company: company,
-          dueDatetime: task.dueDatetime,
-          assignByUserId: task.assignByUserId,
-          assignByUser: assignByUser,
-          assignToUserId: task.assignToUserId,
-          assignToUser: assignToUser,
-          status: task.status,
-          actorUserId: task.actorUserId,
-          createdAt: task.createdAt,
-          updatedAt: task.updatedAt,
-        );
-      }).toList();
-
+      final loadId = ++_loadId;
       state = state.copyWith(
-        tasks: tasksWithDetails,
+        tasks: tasks,
         isLoading: false,
         isRefreshing: false,
       );
-
-      // Schedule notifications for tasks with upcoming deadlines
-      _scheduleTaskNotifications(tasksWithDetails);
+      _scheduleTaskNotifications(tasks);
+      unawaited(_enrichTasks(tasks, loadId));
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -282,6 +205,57 @@ class TasksNotifier extends StateNotifier<TasksState> {
         error: asyncLoadError(e),
       );
     }
+  }
+
+  Future<void> _enrichTasks(List<Task> tasks, int loadId) async {
+    final companyIds = <String>{};
+    final userIds = <String>{};
+    for (final task in tasks) {
+      if (task.companyId != null) companyIds.add(task.companyId!);
+      if (task.assignToUserId != null) userIds.add(task.assignToUserId!);
+      if (task.assignByUserId != null) userIds.add(task.assignByUserId!);
+    }
+    if (companyIds.isEmpty && userIds.isEmpty) return;
+
+    Map<String, Company> companiesMap = {};
+    Map<String, User> usersMap = {};
+    try {
+      final results = await Future.wait([
+        companyIds.isEmpty
+            ? Future.value(<String, Company>{})
+            : _companyRepository.getCompaniesByIds(companyIds.toList()),
+        userIds.isEmpty
+            ? Future.value(<String, User>{})
+            : _userRepository.getUsersByIds(userIds.toList()),
+      ]);
+      companiesMap = results[0] as Map<String, Company>;
+      usersMap = results[1] as Map<String, User>;
+    } catch (_) {
+      return;
+    }
+    if (loadId != _loadId) return;
+
+    final tasksWithDetails = tasks.map((task) {
+      return Task(
+        id: task.id,
+        title: task.title,
+        note: task.note,
+        companyId: task.companyId,
+        company: companiesMap[task.companyId] ?? task.company,
+        dueDatetime: task.dueDatetime,
+        assignByUserId: task.assignByUserId,
+        assignByUser: usersMap[task.assignByUserId] ?? task.assignByUser,
+        assignToUserId: task.assignToUserId,
+        assignToUser: usersMap[task.assignToUserId] ?? task.assignToUser,
+        status: task.status,
+        actorUserId: task.actorUserId,
+        createdAt: task.createdAt,
+        updatedAt: task.updatedAt,
+      );
+    }).toList();
+
+    state = state.copyWith(tasks: tasksWithDetails);
+    _scheduleTaskNotifications(tasksWithDetails);
   }
 
   Future<void> _scheduleTaskNotifications(List<Task> tasks) async {

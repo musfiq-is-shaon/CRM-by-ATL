@@ -18,6 +18,7 @@ import '../../widgets/crm_card.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/list_page_state.dart';
 import '../../widgets/loading_widget.dart';
+import '../../widgets/floating_pill_nav.dart';
 import '../../widgets/ops/ops.dart';
 import 'leave_apply_page.dart';
 import 'leave_balances_page.dart';
@@ -467,8 +468,10 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
               },
               content: RefreshIndicator(
                 onRefresh: () async {
-                  await ref.read(leaveProvider.notifier).loadReportingInfo();
-                  await ref.read(leaveProvider.notifier).loadLeaves(refresh: true);
+                  await Future.wait([
+                    ref.read(leaveProvider.notifier).loadReportingInfo(),
+                    ref.read(leaveProvider.notifier).loadLeaves(refresh: true),
+                  ]);
                 },
                 child: state.leaves.isEmpty
                     ? ListView(
@@ -482,7 +485,14 @@ class _LeaveListPageState extends ConsumerState<LeaveListPage> {
                     : FadeInContent(
                         child: ListView.builder(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: AppThemeColors.listPagePaddingFab,
+                          padding: AppThemeColors.listPagePaddingFab.copyWith(
+                            bottom: opsPageWasPushed(context)
+                                ? 96
+                                : shellNavTop(context) +
+                                    12 +
+                                    AppSizes.fabSize +
+                                    AppSpacing.md,
+                          ),
                           itemCount: state.leaves.length,
                           itemBuilder: (context, i) {
                             final entry = state.leaves[i];
