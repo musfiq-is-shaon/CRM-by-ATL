@@ -14,8 +14,8 @@ import 'core/services/notification_service.dart';
 import 'firebase_options.dart';
 
 void main() async {
-  // Required before any plugin/async work (Firebase, FCM background handler, etc.).
   WidgetsFlutterBinding.ensureInitialized();
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
   try {
     await dotenv.load(fileName: '.env');
@@ -23,15 +23,10 @@ void main() async {
     // Optional — use --dart-define-from-file=.env or --dart-define instead.
   }
 
-  // Must be registered before [runApp], as early as possible after binding init.
-  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   final notificationService = NotificationService();
   await notificationService.initialize();
-  // OS notification consent is requested only after the user enables alerts in-app
-  // (see [NotificationSettingsNotifier.setEnabled]) — App Store Review Guideline 4.5.4.
 
   await FcmService.instance.initialize();
 

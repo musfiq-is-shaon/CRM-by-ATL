@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CRM</string>
-    <!-- Must match the channel created in Dart ([NotificationService] → crm_fcm_default). -->
     <string name="default_notification_channel_id">crm_fcm_default</string>
     <string name="default_notification_channel_name">Push notifications</string>
     <string name="default_notification_channel_description">Real-time alerts from your CRM (Firebase)</string>
+    <string name="fcm_keep_alive_channel">Background alerts</string>
+    <string name="fcm_keep_alive_text">Ready for alerts</string>
 </resources>

@@ -192,6 +192,30 @@ class StorageService {
     }
     return null;
   }
+
+  static const _fcmTokenKey = 'fcm_device_token';
+
+  Future<void> saveFcmDeviceToken(String token) async {
+    await _storage.write(key: _fcmTokenKey, value: token);
+  }
+
+  Future<String?> getFcmDeviceToken() async {
+    return _storage.read(key: _fcmTokenKey);
+  }
+
+  Future<void> clearFcmDeviceToken() async {
+    await _storage.delete(key: _fcmTokenKey);
+  }
+
+  static const _oemPushSetupKey = 'oem_push_setup_done';
+
+  Future<bool> getOemPushSetupDone() async {
+    return (await _storage.read(key: _oemPushSetupKey)) == '1';
+  }
+
+  Future<void> setOemPushSetupDone() async {
+    await _storage.write(key: _oemPushSetupKey, value: '1');
+  }
 }
 
 final storageServiceProvider = Provider<StorageService>((ref) {

@@ -12,6 +12,8 @@ import com.google.android.play.core.install.model.ActivityResult
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.UpdateAvailability
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -22,6 +24,31 @@ class MainActivity : FlutterActivity() {
     private lateinit var appUpdateManager: AppUpdateManager
     private val retryHandler = Handler(Looper.getMainLooper())
     private var retryAttempt = 0
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.atl.crm/oem_push")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isAggressiveOem" -> result.success(OemPushHelper.isAggressiveOem())
+                    "isIgnoringBatteryOptimizations" ->
+                        result.success(OemPushHelper.isIgnoringBatteryOptimizations(this))
+                    "requestIgnoreBatteryOptimizations" ->
+                        result.success(OemPushHelper.requestIgnoreBatteryOptimizations(this))
+                    "openBackgroundSettings" ->
+                        result.success(OemPushHelper.openBackgroundSettings(this))
+                    "startKeepAlive" -> {
+                        FcmKeepAliveService.start(this)
+                        result.success(true)
+                    }
+                    "stopKeepAlive" -> {
+                        FcmKeepAliveService.stop(this)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

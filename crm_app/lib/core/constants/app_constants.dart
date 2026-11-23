@@ -8,7 +8,7 @@ class AppConstants {
   static const String appVersion = '1.2.3';
 
   // API Base URL - Update this to your production URL
-  static const String baseUrl = 'https://crm.apptriangle.com';
+  static const String baseUrl = 'https://crms.apptriangle.com';
 
   // API Endpoints
   static const String authLogin = '/api/auth/login';
@@ -37,7 +37,7 @@ class AppConstants {
   static const String rbacPages = '/api/rbac/pages';
 
   /// Foreground poll for [rbacMe]. Uses [RbacNotifier.load] with `silent: true` so the UI
-  /// does not flash; interval is a balance vs server push (FCM/WebSocket).
+  /// does not flash; interval is a balance vs frequent server sync.
   static const Duration rbacForegroundPollInterval = Duration(seconds: 20);
   static const String expensePurposes = '/api/expense-purposes';
   static const String notifications = '/api/notifications';
@@ -46,6 +46,10 @@ class AppConstants {
       '/api/notifications/$notificationId/read';
   static String notificationById(String notificationId) =>
       '/api/notifications/$notificationId';
+  static const String notificationsDeviceRegister =
+      '/api/notifications/device/register';
+  static const String notificationsDeviceRemove =
+      '/api/notifications/device/remove';
 
   // Attendance endpoints
   static const String attendanceToday = '/api/attendance/today';

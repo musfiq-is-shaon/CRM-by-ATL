@@ -2,34 +2,27 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-/// FCM **data** payload (not `notification`) — matches server JSON:
-/// `"data": { "title": "...", "body": "..." }` with HTTP `priority: "high"`.
-///
-/// Server must send **data-only** messages so Flutter receives [RemoteMessage.data]
-/// in foreground, background, and terminated states (behavior differs from
-/// notification+data hybrid messages on some platforms).
+/// FCM **data** payload — `"data": { "title": "...", "body": "..." }` with high priority.
 class FcmDataPayload {
   const FcmDataPayload({required this.title, required this.body});
 
   final String title;
   final String body;
 
-  /// Prefer `data.title` / `data.body`, then [RemoteMessage.notification].
-  ///
-  /// **Foreground:** FCM often delivers title/body only on the `notification` object; `data`
-  /// may be empty. Without this fallback, nothing shows while the app is open even though
-  /// background works (system tray handles `notification` when not foreground).
   static FcmDataPayload? parseForForeground(RemoteMessage message) {
     return _parse(message, includeNotificationFallback: true);
   }
 
-  /// Background isolate: only build a local notification for **data-only** pushes.
-  /// If `notification` is set, Android/iOS already show the tray banner — skip to avoid duplicates.
-  static FcmDataPayload? parseForBackgroundLocalNotification(RemoteMessage message) {
+  static FcmDataPayload? parseForBackgroundLocalNotification(
+    RemoteMessage message,
+  ) {
+    // Prefer OS tray when a `notification` block is present (killed/background).
+    // Still show a local notification for data-only so closed-app pushes appear
+    // when the isolate is woken.
     if (message.notification != null) {
       return null;
     }
-    return _parse(message, includeNotificationFallback: false);
+    return _parse(message, includeNotificationFallback: true);
   }
 
   static FcmDataPayload? _parse(
@@ -64,15 +57,12 @@ class FcmDataPayload {
   }
 }
 
-/// Shows a local notification from **data-only** FCM — required in the background
-/// isolate because the system does not render a tray notification for data-only
-/// payloads (unlike messages that include a `notification` block).
 Future<void> showFcmDataMessageAsLocalNotification(RemoteMessage message) async {
   final parsed = FcmDataPayload.parseForBackgroundLocalNotification(message);
   if (parsed == null) {
     if (kDebugMode) {
       debugPrint(
-        'FCM background: skip local show (data empty or OS handles notification) '
+        'FCM background: skip local show '
         'keys=${message.data.keys} hasNotification=${message.notification != null}',
       );
     }
@@ -100,37 +90,23 @@ Future<void> showFcmDataMessageAsLocalNotification(RemoteMessage message) async 
           AndroidFlutterLocalNotificationsPlugin>()
       ?.createNotificationChannel(channel);
 
-  final nid = _notificationIdFor(message);
-
+  const androidDetails = AndroidNotificationDetails(
+    'crm_fcm_default',
+    'Push notifications',
+    channelDescription: 'Real-time data messages (Firebase)',
+    importance: Importance.max,
+    priority: Priority.max,
+    icon: '@mipmap/ic_launcher',
+  );
+  const iosDetails = DarwinNotificationDetails(
+    presentAlert: true,
+    presentBadge: true,
+    presentSound: true,
+  );
   await plugin.show(
-    nid,
+    DateTime.now().millisecondsSinceEpoch.remainder(100000),
     parsed.title,
     parsed.body,
-    const NotificationDetails(
-      android: AndroidNotificationDetails(
-        'crm_fcm_default',
-        'Push notifications',
-        channelDescription: 'Real-time data messages (Firebase)',
-        importance: Importance.max,
-        priority: Priority.max,
-        icon: '@mipmap/ic_launcher',
-        channelShowBadge: true,
-        visibility: NotificationVisibility.public,
-      ),
-      iOS: DarwinNotificationDetails(
-        presentAlert: true,
-        presentBadge: true,
-        presentSound: true,
-      ),
-    ),
-    payload: message.data.isNotEmpty ? message.data.toString() : message.messageId,
+    const NotificationDetails(android: androidDetails, iOS: iosDetails),
   );
-}
-
-int _notificationIdFor(RemoteMessage message) {
-  final mid = message.messageId;
-  if (mid != null && mid.isNotEmpty) {
-    return mid.hashCode & 0x3fffffff;
-  }
-  return message.hashCode & 0x3fffffff;
 }
