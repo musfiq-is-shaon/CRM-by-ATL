@@ -7,6 +7,7 @@ import 'core/services/attendance_reminder_controller.dart';
 import 'core/services/fcm_notification_sync.dart';
 import 'core/services/fcm_service.dart';
 import 'core/services/in_app_notification_poll.dart';
+import 'core/services/oem_push_delivery.dart';
 import 'core/navigation/app_navigator.dart';
 import 'core/services/notification_service.dart';
 import 'data/repositories/notification_repository.dart';
@@ -124,17 +125,23 @@ class _CRMAppState extends ConsumerState<CRMApp>
         ),
         removeToken: repo.removeDevice,
       );
-      FcmService.instance.setForegroundSideEffects((message, showedTray) async {
+      FcmService.instance.setForegroundSideEffects((
+        message, {
+        required showedTray,
+        required fromTap,
+      }) async {
         await syncNotificationsAndMaybeShowTrayFromApi(
           ref,
           message,
-          showedTray,
+          alreadyShowedTrayFromFcmPayload: showedTray,
+          fromTap: fromTap,
         );
       });
       unawaited(() async {
         await Future<void>.delayed(const Duration(milliseconds: 400));
         await FcmService.instance.refreshFcmRegistrationIfPossible();
         await FcmService.instance.handleInitialMessageOpenedApp();
+        await OemPushDelivery.ensureOnce();
       }());
     }
     _inAppNotificationPollTimer?.cancel();

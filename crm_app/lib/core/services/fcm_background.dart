@@ -3,6 +3,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../firebase_options.dart';
+import 'fcm_data_message_display.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -15,6 +16,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       'hasNotification=${message.notification != null}',
     );
   }
-  // Native [CrmFirebaseMessagingService] already posts the tray when Dart is
-  // not in the foreground (including Recents swipe). Skip a second local banner.
+  // Notification-payload alerts are displayed by Android/iOS. This isolate
+  // only posts a local tray for data-only messages while the process can run.
+  await showFcmDataMessageAsLocalNotification(message);
 }

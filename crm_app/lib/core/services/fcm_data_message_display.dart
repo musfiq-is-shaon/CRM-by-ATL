@@ -2,7 +2,9 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-/// FCM **data** payload — `"data": { "title": "...", "body": "..." }` with high priority.
+import 'fcm_backend_contract.dart';
+
+/// Title/body extracted from an FCM **data** map (and optional notification block).
 class FcmDataPayload {
   const FcmDataPayload({required this.title, required this.body});
 
@@ -10,42 +12,59 @@ class FcmDataPayload {
   final String body;
 
   static FcmDataPayload? parseForForeground(RemoteMessage message) {
-    return _parse(message, includeNotificationFallback: true);
+    return fromMaps(
+      data: message.data,
+      notificationTitle: message.notification?.title,
+      notificationBody: message.notification?.body,
+      skipIfOsNotification: false,
+      includeNotificationFallback: true,
+    );
   }
 
+  /// Local tray only when the OS will **not** already display an alert.
   static FcmDataPayload? parseForBackgroundLocalNotification(
     RemoteMessage message,
   ) {
-    // Prefer OS tray when a `notification` block is present (killed/background).
-    // Still show a local notification for data-only so closed-app pushes appear
-    // when the isolate is woken.
     if (message.notification != null) {
       return null;
     }
-    return _parse(message, includeNotificationFallback: true);
+    return fromMaps(
+      data: message.data,
+      notificationTitle: null,
+      notificationBody: null,
+      skipIfOsNotification: false,
+      includeNotificationFallback: false,
+    );
   }
 
-  static FcmDataPayload? _parse(
-    RemoteMessage message, {
+  static FcmDataPayload? fromMaps({
+    required Map<String, dynamic> data,
+    String? notificationTitle,
+    String? notificationBody,
+    required bool skipIfOsNotification,
     required bool includeNotificationFallback,
   }) {
-    final d = message.data;
-    var title = d['title']?.toString().trim() ?? '';
-    var body = d['body']?.toString().trim() ?? '';
+    final hasOsAlert = (notificationTitle != null &&
+            notificationTitle.trim().isNotEmpty) ||
+        (notificationBody != null && notificationBody.trim().isNotEmpty);
+    if (skipIfOsNotification && hasOsAlert) {
+      return null;
+    }
+    var title = data['title']?.toString().trim() ?? '';
+    var body = data['body']?.toString().trim() ?? '';
     if (title.isEmpty) {
-      title = d['gcm.notification.title']?.toString().trim() ??
-          d['notification_title']?.toString().trim() ??
+      title = data['gcm.notification.title']?.toString().trim() ??
+          data['notification_title']?.toString().trim() ??
           '';
     }
     if (body.isEmpty) {
-      body = d['gcm.notification.body']?.toString().trim() ??
-          d['notification_body']?.toString().trim() ??
+      body = data['gcm.notification.body']?.toString().trim() ??
+          data['notification_body']?.toString().trim() ??
           '';
     }
     if (includeNotificationFallback && title.isEmpty && body.isEmpty) {
-      final n = message.notification;
-      title = n?.title?.trim() ?? '';
-      body = n?.body?.trim() ?? '';
+      title = notificationTitle?.trim() ?? '';
+      body = notificationBody?.trim() ?? '';
     }
     if (title.isEmpty && body.isEmpty) {
       return null;
@@ -62,7 +81,7 @@ Future<void> showFcmDataMessageAsLocalNotification(RemoteMessage message) async 
   if (parsed == null) {
     if (kDebugMode) {
       debugPrint(
-        'FCM background: skip local show '
+        'FCM background: skip local show (OS alert or empty) '
         'keys=${message.data.keys} hasNotification=${message.notification != null}',
       );
     }
@@ -72,15 +91,19 @@ Future<void> showFcmDataMessageAsLocalNotification(RemoteMessage message) async 
   final plugin = FlutterLocalNotificationsPlugin();
   await plugin.initialize(
     const InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-      iOS: DarwinInitializationSettings(),
+      android: AndroidInitializationSettings('@drawable/ic_stat_notify'),
+      iOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      ),
     ),
   );
 
   const channel = AndroidNotificationChannel(
-    'crm_fcm_default',
+    kFcmDefaultAndroidChannelId,
     'Push notifications',
-    description: 'Real-time data messages (Firebase)',
+    description: 'Real-time alerts from your CRM (Firebase)',
     importance: Importance.max,
     playSound: true,
     showBadge: true,
@@ -91,22 +114,41 @@ Future<void> showFcmDataMessageAsLocalNotification(RemoteMessage message) async 
       ?.createNotificationChannel(channel);
 
   const androidDetails = AndroidNotificationDetails(
-    'crm_fcm_default',
+    kFcmDefaultAndroidChannelId,
     'Push notifications',
-    channelDescription: 'Real-time data messages (Firebase)',
+    channelDescription: 'Real-time alerts from your CRM (Firebase)',
     importance: Importance.max,
     priority: Priority.max,
-    icon: '@mipmap/ic_launcher',
+    icon: '@drawable/ic_stat_notify',
   );
   const iosDetails = DarwinNotificationDetails(
     presentAlert: true,
     presentBadge: true,
     presentSound: true,
   );
+  final id = trayIdForMessage(
+    data: message.data,
+    messageId: message.messageId,
+    sentTimeMs: message.sentTime?.millisecondsSinceEpoch,
+  );
   await plugin.show(
-    DateTime.now().millisecondsSinceEpoch.remainder(100000),
+    id,
     parsed.title,
     parsed.body,
     const NotificationDetails(android: androidDetails, iOS: iosDetails),
   );
+}
+
+int trayIdForMessage({
+  required Map<String, dynamic> data,
+  String? messageId,
+  int? sentTimeMs,
+}) {
+  final raw = (data['notificationId'] ??
+          data['notification_id'] ??
+          data['id'] ??
+          messageId ??
+          '${sentTimeMs ?? 0}')
+      .toString();
+  return raw.hashCode;
 }

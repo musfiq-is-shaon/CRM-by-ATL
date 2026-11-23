@@ -8,14 +8,15 @@ import 'notification_service.dart';
 
 Future<void> syncNotificationsAndMaybeShowTrayFromApi(
   WidgetRef ref,
-  RemoteMessage message,
-  bool alreadyShowedTrayFromFcmPayload,
-) async {
+  RemoteMessage message, {
+  required bool alreadyShowedTrayFromFcmPayload,
+  required bool fromTap,
+}) async {
   if (ref.read(authProvider).status != AuthStatus.authenticated) return;
 
   await ref.read(notificationsProvider.notifier).load(silent: true);
 
-  if (alreadyShowedTrayFromFcmPayload) return;
+  if (fromTap || alreadyShowedTrayFromFcmPayload) return;
 
   final data = message.data;
   final idHint = data['notificationId']?.toString().trim() ??

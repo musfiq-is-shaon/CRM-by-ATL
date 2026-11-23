@@ -141,7 +141,7 @@ class NotificationService {
       channelDescription: 'Real-time alerts from your CRM (Firebase)',
       importance: Importance.max,
       priority: Priority.max,
-      icon: '@mipmap/ic_launcher',
+      icon: '@drawable/ic_stat_notify',
       visibility: NotificationVisibility.public,
     );
     const iosDetails = DarwinNotificationDetails(

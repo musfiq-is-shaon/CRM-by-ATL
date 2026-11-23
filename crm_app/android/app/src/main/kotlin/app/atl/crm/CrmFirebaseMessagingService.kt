@@ -9,12 +9,13 @@ import com.google.firebase.messaging.RemoteMessage
 import io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService
 
 /**
- * Posts a system tray notification from FCM without waiting for Dart.
- * Required after Recents swipe: the Flutter isolate is gone.
+ * Data-only FCM: Play Services will not create a tray item. Post one while this
+ * process is alive (background). Notification-payload messages are left to the
+ * OS so killed/background delivery is not duplicated and not tied to Dart.
  */
 class CrmFirebaseMessagingService : FlutterFirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
-        if (!CrmApplication.isInForeground) {
+        if (!CrmApplication.isInForeground && message.notification == null) {
             showTray(message)
         }
         super.onMessageReceived(message)
@@ -22,14 +23,12 @@ class CrmFirebaseMessagingService : FlutterFirebaseMessagingService() {
 
     private fun showTray(message: RemoteMessage) {
         if (CrmApplication.isInForeground) return
-        val n = message.notification
+        if (message.notification != null) return
         val d = message.data
-        val title = n?.title?.trim().orEmpty()
-            .ifEmpty { d["title"]?.trim().orEmpty() }
+        val title = d["title"]?.trim().orEmpty()
             .ifEmpty { d["notification_title"]?.trim().orEmpty() }
             .ifEmpty { getString(R.string.app_name) }
-        val body = n?.body?.trim().orEmpty()
-            .ifEmpty { d["body"]?.trim().orEmpty() }
+        val body = d["body"]?.trim().orEmpty()
             .ifEmpty { d["notification_body"]?.trim().orEmpty() }
         if (title.isEmpty() && body.isEmpty()) return
 
@@ -49,13 +48,14 @@ class CrmFirebaseMessagingService : FlutterFirebaseMessagingService() {
                 },
         )
         val notification = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_notify)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(tap)
             .build()
         val id = (d["notificationId"] ?: d["notification_id"] ?: d["id"]

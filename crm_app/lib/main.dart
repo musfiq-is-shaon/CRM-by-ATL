@@ -23,7 +23,9 @@ void main() async {
     // Optional — use --dart-define-from-file=.env or --dart-define instead.
   }
 
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  if (Firebase.apps.isEmpty) {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  }
 
   final notificationService = NotificationService();
   await notificationService.initialize();

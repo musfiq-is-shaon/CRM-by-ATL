@@ -9,7 +9,9 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../../firebase_options.dart';
 import '../network/storage_service.dart';
+import 'fcm_backend_contract.dart';
 import 'fcm_data_message_display.dart';
+import 'fcm_tap_router.dart';
 import 'notification_service.dart';
 
 class FcmService {
@@ -23,8 +25,11 @@ class FcmService {
   Future<void> Function(String token, String platform)? _registerToken;
   Future<void> Function(String token)? _removeToken;
 
-  Future<void> Function(RemoteMessage message, bool showedTray)?
-      _foregroundSideEffects;
+  Future<void> Function(
+    RemoteMessage message, {
+    required bool showedTray,
+    required bool fromTap,
+  })? _foregroundSideEffects;
 
   void bindBackend({
     required Future<void> Function(String token, String platform) registerToken,
@@ -39,7 +44,11 @@ class FcmService {
   }
 
   void setForegroundSideEffects(
-    Future<void> Function(RemoteMessage message, bool showedTray)? callback,
+    Future<void> Function(
+      RemoteMessage message, {
+      required bool showedTray,
+      required bool fromTap,
+    })? callback,
   ) {
     _foregroundSideEffects = callback;
   }
@@ -47,21 +56,13 @@ class FcmService {
   Future<void> refreshFcmRegistrationIfPossible() async {
     if (!_started) return;
     try {
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-        await FirebaseMessaging.instance.requestPermission(
-          alert: true,
-          badge: true,
-          sound: true,
+      await _requestPushPermission(FirebaseMessaging.instance);
+      final token = await _readFcmToken();
+      if (kDebugMode) {
+        debugPrint(
+          'FCM getToken ${token == null ? "null" : "len=${token.length}"}',
         );
-        final notif = await Permission.notification.status;
-        if (!notif.isGranted) {
-          await Permission.notification.request();
-        }
       }
-      final token = await FirebaseMessaging.instance.getToken();
-      debugPrint(
-        'FCM getToken ${token == null ? "null" : "len=${token.length}"}',
-      );
       if (token != null) {
         await _persistAndRegister(token);
       }
@@ -101,6 +102,10 @@ class FcmService {
     final messaging = FirebaseMessaging.instance;
     await messaging.setAutoInitEnabled(true);
 
+    await _requestPushPermission(messaging);
+
+    // iOS: OS presents FCM `notification` alerts in the foreground.
+    // Data-only still uses a local notification in [_onForegroundMessage].
     await messaging.setForegroundNotificationPresentationOptions(
       alert: true,
       badge: true,
@@ -110,9 +115,14 @@ class FcmService {
     FirebaseMessaging.onMessage.listen(_onForegroundMessage);
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) async {
       if (kDebugMode) {
-        debugPrint('FCM opened app: ${message.messageId}');
+        debugPrint('FCM opened app id=${message.messageId}');
       }
-      await _foregroundSideEffects?.call(message, false);
+      await _foregroundSideEffects?.call(
+        message,
+        showedTray: false,
+        fromTap: true,
+      );
+      await FcmTapRouter.openInboxIfPossible(message);
     });
 
     messaging.onTokenRefresh.listen((token) {
@@ -123,12 +133,11 @@ class FcmService {
     });
 
     try {
-      final token = await messaging.getToken();
+      final token = await _readFcmToken();
+      if (token != null && kDebugMode) {
+        debugPrint('FCM token ready len=${token.length}');
+      }
       if (token != null) {
-        if (kDebugMode) {
-          final t = token.length > 32 ? '${token.substring(0, 32)}…' : token;
-          debugPrint('FCM token: $t');
-        }
         await _persistAndRegister(token);
       }
     } catch (e) {
@@ -141,20 +150,69 @@ class FcmService {
     return true;
   }
 
+  Future<void> _requestPushPermission(FirebaseMessaging messaging) async {
+    if (kIsWeb) return;
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
+    final settings = await messaging.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+    if (kDebugMode) {
+      debugPrint('FCM permission=${settings.authorizationStatus}');
+    }
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final notif = await Permission.notification.status;
+      if (!notif.isGranted) {
+        await Permission.notification.request();
+      }
+    }
+  }
+
+  /// iOS [getToken] is empty until APNs has handed a device token.
+  Future<String?> _readFcmToken() async {
+    final messaging = FirebaseMessaging.instance;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      String? apns = await messaging.getAPNSToken();
+      for (var i = 0; i < 12 && apns == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        apns = await messaging.getAPNSToken();
+      }
+      if (apns == null) {
+        if (kDebugMode) {
+          debugPrint('FCM skipped getToken: APNs token not ready');
+        }
+        return null;
+      }
+      if (kDebugMode) {
+        debugPrint('FCM APNs token ready');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+    }
+    return messaging.getToken();
+  }
+
   Future<void> _persistAndRegister(String token) async {
     _lastToken = token;
     await StorageService().saveFcmDeviceToken(token);
     final platform = defaultTargetPlatform == TargetPlatform.iOS
-        ? 'ios'
-        : 'android';
+        ? kFcmPlatformIos
+        : kFcmPlatformAndroid;
     final register = _registerToken;
     if (register == null) {
-      debugPrint('FCM token saved locally; backend register not bound yet');
+      if (kDebugMode) {
+        debugPrint('FCM token saved locally; backend register not bound yet');
+      }
       return;
     }
     try {
       await register(token, platform);
-      debugPrint('FCM backend register OK platform=$platform');
+      if (kDebugMode) {
+        debugPrint('FCM backend register OK platform=$platform');
+      }
       await _setKeepAlive(true);
     } catch (e) {
       debugPrint('FCM backend register failed: $e');
@@ -174,7 +232,8 @@ class FcmService {
     if (kIsWeb) return false;
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       final s = await FirebaseMessaging.instance.getNotificationSettings();
-      return s.authorizationStatus == AuthorizationStatus.authorized;
+      return s.authorizationStatus == AuthorizationStatus.authorized ||
+          s.authorizationStatus == AuthorizationStatus.provisional;
     }
     if (defaultTargetPlatform == TargetPlatform.android) {
       final status = await Permission.notification.status;
@@ -183,23 +242,33 @@ class FcmService {
     return false;
   }
 
-  Future<bool> _mayPresentForegroundTray() async {
-    return _osAllowsPushPresentation();
-  }
-
   Future<void> handleInitialMessageOpenedApp() async {
     final initial = await FirebaseMessaging.instance.getInitialMessage();
     if (initial == null) return;
-    await _foregroundSideEffects?.call(initial, false);
+    if (kDebugMode) {
+      debugPrint('FCM getInitialMessage id=${initial.messageId}');
+    }
+    await _foregroundSideEffects?.call(
+      initial,
+      showedTray: false,
+      fromTap: true,
+    );
+    await FcmTapRouter.openInboxIfPossible(initial);
   }
 
   Future<void> _onForegroundMessage(RemoteMessage message) async {
-    debugPrint(
-      'FCM foreground id=${message.messageId} '
-      'data=${message.data.keys} hasNotification=${message.notification != null}',
-    );
+    if (kDebugMode) {
+      debugPrint(
+        'FCM foreground id=${message.messageId} '
+        'data=${message.data.keys} hasNotification=${message.notification != null}',
+      );
+    }
     var showedTray = false;
-    if (await _mayPresentForegroundTray()) {
+    final osHasAlert = message.notification != null;
+    final skipLocalOnIos = !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        osHasAlert;
+    if (!skipLocalOnIos && await _osAllowsPushPresentation()) {
       final parsed = FcmDataPayload.parseForForeground(message);
       final notifications = NotificationService();
       await notifications.initialize();
@@ -212,7 +281,13 @@ class FcmService {
             : (message.notification?.body ?? 'New notification'),
       );
       showedTray = true;
+    } else if (skipLocalOnIos) {
+      showedTray = true;
     }
-    await _foregroundSideEffects?.call(message, showedTray);
+    await _foregroundSideEffects?.call(
+      message,
+      showedTray: showedTray,
+      fromTap: false,
+    );
   }
 }
