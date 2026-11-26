@@ -90,4 +90,29 @@ void main() {
       expect(isPollEndTimeViable(api, now), isFalse);
     });
   });
+
+  group('formatLunchPollRemaining', () {
+    test('hours minutes seconds', () {
+      expect(
+        formatLunchPollRemaining(const Duration(hours: 2, minutes: 4, seconds: 9)),
+        '2h 04m 09s left',
+      );
+    });
+
+    test('minutes and seconds under an hour', () {
+      expect(
+        formatLunchPollRemaining(const Duration(minutes: 14, seconds: 3)),
+        '14m 03s left',
+      );
+    });
+
+    test('seconds only', () {
+      expect(formatLunchPollRemaining(const Duration(seconds: 7)), '7s left');
+    });
+
+    test('zero or negative is ended', () {
+      expect(formatLunchPollRemaining(Duration.zero), 'Ended');
+      expect(formatLunchPollRemaining(const Duration(seconds: -1)), 'Ended');
+    });
+  });
 }

@@ -20,8 +20,10 @@ export '../../../core/utils/lunch_poll_schedule.dart'
         lunchEndTimeOfDay,
         lunchEndTimeToApi,
         lunchExtendMinutesUntil,
+        lunchPollDeadline,
         lunchPollEndDateTime,
         preferPollEndTime;
+export 'lunch_poll_countdown.dart';
 
 /// Web lunch module accent colors.
 const Color lunchBrandGreen = Color(0xFF22C55E);

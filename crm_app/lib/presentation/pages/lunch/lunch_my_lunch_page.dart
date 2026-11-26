@@ -169,26 +169,46 @@ class _TodayPollCard extends ConsumerWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final textPrimary = LunchCardTone.title(dark);
     final textSecondary = LunchCardTone.subtitle(dark);
-    final canVote = livePoll.isVotingOpen;
-    final myOptionId = livePoll.scopedMyVote?.optionId;
-    final hasVoted = myOptionId != null && myOptionId.isNotEmpty;
-    final optionsLocked =
-        voting || (hasVoted && !livePoll.allowsVoteChanges) || !canVote;
-    final options = livePoll.mergedOptions;
-    final total = livePoll.totalVoteCount;
-    final endLabel = livePoll.endTime != null && livePoll.endTime!.isNotEmpty
-        ? formatLunchEndTimeDisplay(livePoll.endTime)
-        : null;
-    final pollClosed = !canVote;
+    final deadline = lunchPollCountdownDeadline(livePoll);
 
-    final statusLine = livePoll.isCancelled
-        ? 'Poll cancelled'
-        : pollClosed
-            ? 'Poll ended'
-            : (endLabel != null ? 'Closes $endLabel' : 'Poll open');
-    final votedAt = livePoll.scopedMyVote?.votedAt;
+    return LunchPollNowBuilder(
+      deadline: deadline,
+      builder: (context, now) {
+        final canVote = livePoll.isVotingOpen;
+        final myOptionId = livePoll.scopedMyVote?.optionId;
+        final hasVoted = myOptionId != null && myOptionId.isNotEmpty;
+        final optionsLocked =
+            voting || (hasVoted && !livePoll.allowsVoteChanges) || !canVote;
+        final options = livePoll.mergedOptions;
+        final total = livePoll.totalVoteCount;
+        final endLabel = livePoll.endTime != null && livePoll.endTime!.isNotEmpty
+            ? formatLunchEndTimeDisplay(livePoll.endTime)
+            : null;
+        final pollClosed = !canVote;
+        final remaining = deadline?.difference(now);
+        final countdownLabel = (remaining != null && !pollClosed)
+            ? formatLunchPollRemaining(remaining)
+            : null;
 
-    return CRMCard(
+        final statusLine = livePoll.isCancelled
+            ? 'Poll cancelled'
+            : pollClosed
+                ? 'Poll ended'
+                : countdownLabel != null
+                    ? (endLabel != null
+                        ? 'Closes $endLabel · $countdownLabel'
+                        : countdownLabel)
+                    : (endLabel != null ? 'Closes $endLabel' : 'Poll open');
+        final votedAt = livePoll.scopedMyVote?.votedAt;
+        final countdownUrgent = remaining != null &&
+            !pollClosed &&
+            remaining.inMinutes < 5 &&
+            remaining.inSeconds > 0;
+        final statusColor = countdownUrgent
+            ? Theme.of(context).colorScheme.error
+            : textSecondary;
+
+        return CRMCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -220,15 +240,17 @@ class _TodayPollCard extends ConsumerWidget {
               Icon(
                 Icons.schedule_rounded,
                 size: 14,
-                color: textSecondary,
+                color: statusColor,
               ),
               const SizedBox(width: 4),
-              Text(
-                statusLine,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: textSecondary,
+              Expanded(
+                child: Text(
+                  statusLine,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: statusColor,
+                  ),
                 ),
               ),
             ],
@@ -326,6 +348,8 @@ class _TodayPollCard extends ConsumerWidget {
             ),
         ],
       ),
+    );
+      },
     );
   }
 }

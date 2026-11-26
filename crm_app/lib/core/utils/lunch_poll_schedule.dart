@@ -35,12 +35,13 @@ DateTime? lunchPollEndDateTime(DateTime? pollDate, String? endTime) {
   return DateTime(day.year, day.month, day.day, tod.hour, tod.minute);
 }
 
-bool lunchPollIsPastEndTime({
+/// Local wall-clock instant the poll stops accepting votes.
+DateTime? lunchPollDeadline({
   required String? endTime,
   required DateTime? pollDate,
   required String status,
 }) {
-  if (endTime == null || endTime.trim().isEmpty) return false;
+  if (endTime == null || endTime.trim().isEmpty) return null;
 
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
@@ -49,15 +50,26 @@ bool lunchPollIsPastEndTime({
     final pollDay = DateTime(pollDate.year, pollDate.month, pollDate.day);
     if (pollDay.isBefore(today)) {
       // Reactivated polls use today's deadline, not the original poll date.
-      final todayDeadline = lunchPollEndDateTime(today, endTime);
-      if (todayDeadline != null) return now.isAfter(todayDeadline);
-      return false;
+      return lunchPollEndDateTime(today, endTime);
     }
   }
 
-  final deadline = lunchPollEndDateTime(pollDate, endTime);
+  return lunchPollEndDateTime(pollDate, endTime);
+}
+
+bool lunchPollIsPastEndTime({
+  required String? endTime,
+  required DateTime? pollDate,
+  required String status,
+  DateTime? now,
+}) {
+  final deadline = lunchPollDeadline(
+    endTime: endTime,
+    pollDate: pollDate,
+    status: status,
+  );
   if (deadline == null) return false;
-  return now.isAfter(deadline);
+  return (now ?? DateTime.now()).isAfter(deadline);
 }
 
 String lunchEndTimeToApi(String display) {

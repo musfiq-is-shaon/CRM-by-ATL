@@ -232,30 +232,39 @@ class _LunchPollsAdminPageState extends ConsumerState<LunchPollsAdminPage> {
     required Color textSecondary,
   }) {
     final votes = _voteTotal(poll);
-    final closeButton = _canClosePoll(poll)
-        ? TextButton(
-            onPressed: () => _closePollCard(poll),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: const Text('Close'),
-          )
-        : null;
-
     final dateLabel = poll.date == null
         ? null
         : DateFormat('EEE, MMM d').format(poll.date!.toLocal());
     final endLabel = poll.endTime != null && poll.endTime!.isNotEmpty
         ? formatLunchEndTimeDisplay(poll.endTime)
         : null;
-    final meta = [
-      ?dateLabel,
-      '$votes ${votes == 1 ? 'vote' : 'votes'}',
-      ?endLabel,
-    ].join('  ·  ');
+    final deadline = lunchPollCountdownDeadline(poll);
+
+    return LunchPollNowBuilder(
+      deadline: poll.isVotingOpen ? deadline : null,
+      builder: (context, now) {
+        final remaining = deadline?.difference(now);
+        final countdown = poll.isVotingOpen && remaining != null
+            ? formatLunchPollRemaining(remaining)
+            : null;
+        final meta = [
+          ?dateLabel,
+          '$votes ${votes == 1 ? 'vote' : 'votes'}',
+          ?endLabel,
+          ?countdown,
+        ].join('  ·  ');
+        final closeButton = _canClosePoll(poll)
+            ? TextButton(
+                onPressed: () => _closePollCard(poll),
+                style: TextButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Close'),
+              )
+            : null;
 
     return CRMCard(
       padding: EdgeInsets.fromLTRB(16, featured ? 16 : 12, 4, featured ? 8 : 4),
@@ -329,6 +338,8 @@ class _LunchPollsAdminPageState extends ConsumerState<LunchPollsAdminPage> {
           ),
         ],
       ),
+    );
+      },
     );
   }
 }
